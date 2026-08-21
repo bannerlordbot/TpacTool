@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Input;
@@ -97,6 +98,8 @@ namespace TpacTool
 
 		public ICommand ExportSingleAssetCommand { private set; get; }
 
+		public ICommand ExportSingleAssetWithDependenciesCommand { private set; get; }
+
 		private SaveFileDialog _exportSaveFileDialog;
 
 		public bool ShowEmptySlots
@@ -161,6 +164,8 @@ namespace TpacTool
 				ExportCommand = new RelayCommand(OnExport);
 
 				ExportSingleAssetCommand = new RelayCommand(ExportSingleAsset);
+
+				ExportSingleAssetWithDependenciesCommand = new RelayCommand(ExportSingleAssetWithDependencies);
 
 				_exportSaveFileDialog = new SaveFileDialog();
 				_exportSaveFileDialog.CreatePrompt = false;
@@ -275,6 +280,53 @@ namespace TpacTool
 					assetPackage.ExportSingleAsset(Asset, System.IO.Path.GetDirectoryName(filePath), System.IO.Path.GetFileNameWithoutExtension(filePath));
 					MessengerInstance.Send<object>(null, AssetTreeViewModel.RefreshEvent);
 				}
+			}
+		}
+
+		private void ExportSingleAssetWithDependencies()
+		{
+			if (Asset == null)
+				return;
+
+			var mainVm = ServiceLocator.Current.GetInstance<MainViewModel>();
+			var suffix = AssetPackage.GetTypeSuffix(Asset.Type);
+			_exportSaveFileDialog.FileName = Asset.Name + suffix;
+			if (_exportSaveFileDialog.ShowDialog() != true)
+				return;
+
+			var directory = System.IO.Path.GetDirectoryName(_exportSaveFileDialog.FileName);
+			if (string.IsNullOrEmpty(directory))
+				return;
+
+			var assetsToExport = new List<AssetItem>();
+			var exportedGuids = new HashSet<Guid>();
+
+			AddUniqueAsset(Asset, assetsToExport, exportedGuids);
+			foreach (var textureDep in Asset.Textures.Values)
+			{
+				if (textureDep.TryGetItem(out var texture))
+				{
+					AddUniqueAsset(texture, assetsToExport, exportedGuids);
+				}
+			}
+
+			foreach (var assetItem in assetsToExport)
+			{
+				var sourcePackage = mainVm.AssetManager.GetPackage(assetItem);
+				sourcePackage?.ExportSingleAsset(assetItem, directory);
+			}
+
+			MessengerInstance.Send<object>(null, AssetTreeViewModel.RefreshEvent);
+		}
+
+		private static void AddUniqueAsset(AssetItem assetItem, ICollection<AssetItem> assets, ISet<Guid> exportedGuids)
+		{
+			if (assetItem == null)
+				return;
+
+			if (exportedGuids.Add(assetItem.Guid))
+			{
+				assets.Add(assetItem);
 			}
 		}
 

@@ -74,6 +74,7 @@
                     <StackPanel>
                         <Button VerticalAlignment="Top" Height="24" Margin="10,10,10,0" Content="{x:Static loc:Resources.Model_Export}" IsEnabled="{Binding IsExportable}" Command="{Binding ExportCommand, Mode=OneWay}"/>
                         <Button VerticalAlignment="Top" Height="24" Margin="10,5,10,0" Content="{x:Static loc:Resources.Skeleton_ExportSingleAsset}" Command="{Binding ExportSingleAssetCommand, Mode=OneWay}" Visibility="{Binding ShowExportButton, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}"/>
+                        <Button VerticalAlignment="Top" Height="24" Margin="10,5,10,0" Content="Export as Single File (With Dependencies)" Command="{Binding ExportSingleAssetWithDependenciesCommand, Mode=OneWay}" Visibility="{Binding ShowExportButton, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}"/>
                         <GroupBox Margin="0,5,0,0" Header="{x:Static loc:Resources.Material_Export_PreferredFormat}" ToolTip="{x:Static loc:Resources.Material_Export_PreferredFormat_Tooltip}">
                             <ComboBox Margin="5,10,5,5" ItemsSource="{Binding PreferredFormatItems}" ToolTip="{x:Static loc:Resources.Material_Export_PreferredFormat_Tooltip}" SelectedIndex="{Binding PreferredFormat}" />
                         </GroupBox>
