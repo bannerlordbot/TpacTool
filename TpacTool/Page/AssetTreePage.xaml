@@ -15,10 +15,16 @@
                                   ItemsSource="{Binding Children}">
 
             <!--Display the TopLevelName property in the first level.-->
-            <TextBlock Text="{Binding Name}" LineHeight="19">
+            <TextBlock Text="{Binding Name}" LineHeight="19" Padding="2,0">
                 <TextBlock.Style>
                     <Style TargetType="{x:Type TextBlock}">
+                        <Setter Property="Background" Value="Transparent"/>
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter Property="Background" Value="#B9D7F2"/>
+                                <Setter Property="Foreground" Value="Black"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsMarkedForDeletion}" Value="True">
                                 <Setter Property="Foreground" Value="DarkRed"/>
                                 <Setter Property="FontWeight" Value="Bold"/>
@@ -35,12 +41,14 @@
         <Grid.Background>
             <SolidColorBrush Color="{DynamicResource {x:Static SystemColors.ControlColorKey}}"/>
         </Grid.Background>
-        <TreeView x:Name="AssetTree" Margin="0,0,0,36" ItemsSource="{Binding TreeItemSource}"
+		<TreeView x:Name="AssetTree" Margin="0,0,0,36" ItemsSource="{Binding TreeItemSource}"
+		          PreviewMouseLeftButtonDown="AssetTree_PreviewMouseLeftButtonDown"
+		          SelectedItemChanged="AssetTree_SelectedItemChanged"
                   VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
             <TreeView.ItemContainerStyle>
                 <Style TargetType="{x:Type TreeViewItem}">
                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                    <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                    <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=OneWay}" />
                     <Setter Property="ContextMenu">
                         <Setter.Value>
                             <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
@@ -50,6 +58,7 @@
                                 <MenuItem Header="Mark Asset for Deletion" Command="{Binding MarkForDeletionCommand}" IsEnabled="{Binding CanMarkForDeletion}"/>
                                 <MenuItem Header="Unmark Deletion" Command="{Binding UnmarkDeletionCommand}" IsEnabled="{Binding CanUnmarkDeletion}"/>
                                 <MenuItem Header="Save Pending Deletions" Command="{Binding SavePendingDeletionsCommand}"/>
+								<MenuItem Header="Export Selected Assets to TPAC" Command="{Binding ExportSelectedAssetsCommand}"/>
                             </ContextMenu>
                         </Setter.Value>
                     </Setter>
@@ -59,6 +68,8 @@
         <!--litetreeview:LiteTreeViewControl Margin="0,0,0,36" MyItemsSource="{Binding TreeItemSource}" SelectionChanged="LiteTreeViewControl_SelectionChanged"/-->
         <ToggleButton Content="{StaticResource Icon_Folder}" ToolTip="{x:Static loc:Resources.AssetTree_Grouped_Tooltip}" HorizontalAlignment="Left" Margin="5,0,0,5" VerticalAlignment="Bottom" Height="24" Width="24" IsChecked="{Binding IsPackageMode, Mode=TwoWay}"/>
         <TextBox Height="24" Text="{Binding FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Delay=300}" Margin="34,0,122,5" TextWrapping="Wrap" VerticalAlignment="Bottom" ToolTip="{x:Static loc:Resources.AssetTree_Filter_Tooltip}"/>
+        <TextBlock Text="Selected: {Binding SelectedAssetCount, Mode=OneWay}" HorizontalAlignment="Left" Margin="34,0,0,31" VerticalAlignment="Bottom"/>
+        <Button Content="Export Selected" Command="{Binding ExportSelectedAssetsCommand}" HorizontalAlignment="Right" Margin="0,0,122,5" VerticalAlignment="Bottom" Width="100" Height="24"/>
         <Button Command="{Binding SavePendingDeletionsCommand}" HorizontalAlignment="Right" Margin="0,0,26,5" VerticalAlignment="Bottom" Width="90" Height="24">
             <TextBlock>
                 <Run Text="Save "/>

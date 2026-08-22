@@ -29,6 +29,7 @@ namespace TpacTool
 		private bool _showEmptySlots = false;
 		private Texture _selectedTexture;
 		private int _selectedTextureIndex = -1;
+		private IReadOnlyList<AssetItem> _selectedAssets = new List<AssetItem>();
 
 		public string[] ClampItems { private set; get; } = TextureViewModel._clampItems;
 
@@ -56,9 +57,7 @@ namespace TpacTool
 			{
 				if (Asset == null)
 					return false;
-				var mainVm = ServiceLocator.Current.GetInstance<MainViewModel>();
-				var source = mainVm.AssetManager.LoadedPackages.Where(p => p.Items.Contains(Asset));
-				return source.Any(p => p.Items.Count > 1);
+				return _selectedAssets.OfType<Material>().Any();
 			}
 		}
 
@@ -152,6 +151,12 @@ namespace TpacTool
 				_saveFilesDialog.ShowNewFolderButton = true;
 
 				MessengerInstance.Register<AssetItem>(this, AssetTreeViewModel.AssetSelectedEvent, OnSelectAsset);
+				MessengerInstance.Register<IReadOnlyList<AssetItem>>(this, AssetTreeViewModel.AssetsSelectedEvent,
+					assets =>
+					{
+						_selectedAssets = assets ?? new List<AssetItem>();
+						RaisePropertyChanged(nameof(ShowExportButton));
+					});
 				MessengerInstance.Register<object>(this, MainViewModel.CleanupEvent, unused =>
 					{
 						_selectedTexture = null;
@@ -288,9 +293,13 @@ namespace TpacTool
 			if (Asset == null)
 				return;
 
-			var mainVm = ServiceLocator.Current.GetInstance<MainViewModel>();
-			var suffix = AssetPackage.GetTypeSuffix(Asset.Type);
-			_exportSaveFileDialog.FileName = Asset.Name + suffix;
+			var roots = _selectedAssets.OfType<Material>().Cast<AssetItem>().ToList();
+			if (roots.Count == 0)
+				roots.Add(Asset);
+
+			_exportSaveFileDialog.FileName = roots.Count == 1
+				? roots[0].Name + AssetPackage.GetTypeSuffix(roots[0].Type)
+				: "selected_materials_with_dependencies.tpac";
 			if (_exportSaveFileDialog.ShowDialog() != true)
 				return;
 
@@ -300,21 +309,26 @@ namespace TpacTool
 
 			var assetsToExport = new List<AssetItem>();
 			var exportedGuids = new HashSet<Guid>();
-
-			AddUniqueAsset(Asset, assetsToExport, exportedGuids);
-			foreach (var textureDep in Asset.Textures.Values)
+			var pending = new Queue<AssetItem>(roots);
+			while (pending.Count > 0)
 			{
-				if (textureDep.TryGetItem(out var texture))
-				{
-					AddUniqueAsset(texture, assetsToExport, exportedGuids);
-				}
+				var assetItem = pending.Dequeue();
+				AddUniqueAsset(assetItem, assetsToExport, exportedGuids);
+				var material = assetItem as Material;
+				if (material == null)
+					continue;
+
+				foreach (var textureDep in material.Textures.Values)
+					if (textureDep.TryGetItem(out var texture) && !exportedGuids.Contains(texture.Guid))
+						pending.Enqueue(texture);
 			}
 
-			foreach (var assetItem in assetsToExport)
-			{
-				var sourcePackage = mainVm.AssetManager.GetPackage(assetItem);
-				sourcePackage?.ExportSingleAsset(assetItem, directory);
-			}
+			var outputPath = _exportSaveFileDialog.FileName;
+			if (!outputPath.EndsWith(".tpac", StringComparison.OrdinalIgnoreCase))
+				outputPath += ".tpac";
+			var exportPackage = new AssetPackage(Guid.NewGuid());
+			exportPackage.Items.AddRange(assetsToExport);
+			exportPackage.Save(outputPath);
 
 			MessengerInstance.Send<object>(null, AssetTreeViewModel.RefreshEvent);
 		}

@@ -8,6 +8,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
+using Microsoft.Win32;
 using GalaSoft.MvvmLight;
 using GalaSoft.MvvmLight.CommandWpf;
 using GalaSoft.MvvmLight.Ioc;
@@ -19,6 +20,8 @@ namespace TpacTool
 	public class AssetTreeViewModel : ViewModelBase
 	{
 		public static readonly Guid AssetSelectedEvent = Guid.NewGuid();
+
+		public static readonly Guid AssetsSelectedEvent = Guid.NewGuid();
 
 		public static readonly Guid RefreshEvent = Guid.NewGuid();
 
@@ -32,6 +35,10 @@ namespace TpacTool
 
 		private AssetItem _selectedAsset;
 
+		private readonly SaveFileDialog _exportSaveFileDialog;
+
+		private IReadOnlyList<AssetItem> _selectedAssets = new List<AssetItem>();
+
 		public List<AssetViewModel> PackageNodes { private set; get; }
 
 		public List<AssetViewModel> AssetNodes { private set; get; }
@@ -43,6 +50,12 @@ namespace TpacTool
 		public ICommand CopyPathCommand { private set; get; }
 
 		public ICommand SavePendingDeletionsCommand { private set; get; }
+
+		public ICommand ExportSelectedAssetsCommand { private set; get; }
+
+		public IReadOnlyList<AssetItem> SelectedAssets => _selectedAssets;
+
+		public int SelectedAssetCount => _selectedAssets.Count;
 
 		public int PendingDeletionCount => _pendingDeletionNodes.Count;
 
@@ -126,6 +139,15 @@ namespace TpacTool
 			OpenInExplorerCommand = new RelayCommand(OpenInExplorer, () => !string.IsNullOrEmpty(SelectedFilePath));
 			CopyPathCommand = new RelayCommand(CopyPath, () => !string.IsNullOrEmpty(SelectedFilePath));
 			SavePendingDeletionsCommand = new RelayCommand(SavePendingDeletions, () => PendingDeletionCount > 0);
+			_exportSaveFileDialog = new SaveFileDialog
+			{
+				AddExtension = true,
+				CreatePrompt = false,
+				OverwritePrompt = true,
+				Filter = "TPAC (*.tpac)|*.tpac",
+				Title = "Export Selected Assets"
+			};
+			ExportSelectedAssetsCommand = new RelayCommand(ExportSelectedAssets, () => SelectedAssetCount > 0);
 
 			MessengerInstance.Register<object>(this, RefreshEvent, _ => UpdateAssetTree());
 
@@ -183,6 +205,38 @@ namespace TpacTool
 			_selectedAsset = assetItem;
 			SelectedFilePath = assetItem?.FilePath;
 			MessengerInstance.Send(assetItem, AssetSelectedEvent);
+		}
+
+		public void UpdateSelection(IEnumerable<AssetViewModel.Item> selectedNodes, AssetViewModel.Item activeNode)
+		{
+			var nodes = selectedNodes?.Where(node => node != null).Distinct().ToList() ?? new List<AssetViewModel.Item>();
+			var selectedAssets = nodes.Select(node => node.Asset).Where(asset => asset != null).ToList();
+
+			foreach (var node in AssetNodes.OfType<AssetViewModel.Item>())
+				node.SetSelected(nodes.Contains(node));
+
+			var activeAsset = activeNode?.Asset ?? selectedAssets.LastOrDefault();
+			_selectedAssets = selectedAssets.AsReadOnly();
+			SelectAsset(activeAsset);
+			MessengerInstance.Send((IReadOnlyList<AssetItem>)selectedAssets.AsReadOnly(), AssetsSelectedEvent);
+			RaisePropertyChanged(nameof(SelectedAssets));
+			RaisePropertyChanged(nameof(SelectedAssetCount));
+			CommandManager.InvalidateRequerySuggested();
+		}
+
+		private void ExportSelectedAssets()
+		{
+			if (_selectedAssets.Count == 0 || _exportSaveFileDialog.ShowDialog() != true)
+				return;
+
+			var outputPath = _exportSaveFileDialog.FileName;
+			if (!outputPath.EndsWith(".tpac", StringComparison.OrdinalIgnoreCase))
+				outputPath += ".tpac";
+
+			var exportPackage = new AssetPackage(Guid.NewGuid());
+			exportPackage.Items.AddRange(_selectedAssets);
+			exportPackage.Save(outputPath);
+			MessengerInstance.Send($"Exported {_selectedAssets.Count} selected asset(s)", MainViewModel.StatusEvent);
 		}
 
 		public void MarkAssetForDeletion(AssetViewModel.Item node)

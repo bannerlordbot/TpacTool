@@ -28,6 +28,8 @@ namespace TpacTool
 
 		public ICommand SavePendingDeletionsCommand => _parentVM.SavePendingDeletionsCommand;
 
+		public ICommand ExportSelectedAssetsCommand => _parentVM.ExportSelectedAssetsCommand;
+
 		public virtual bool CanMarkForDeletion => false;
 
 		public virtual bool CanUnmarkDeletion => false;
@@ -161,9 +163,16 @@ namespace TpacTool
 				set
 				{
 					base.IsSelected = value;
-					if (value && _asset != null)
-						_parentVM.SelectAsset(_asset);
 				}
+			}
+
+			public void SetSelected(bool value)
+			{
+				if (base.IsSelected == value)
+					return;
+
+				base.IsSelected = value;
+				RaisePropertyChanged(nameof(IsSelected));
 			}
 
 			public override bool HasItems => false;
