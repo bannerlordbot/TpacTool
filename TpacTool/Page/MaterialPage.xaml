@@ -10,7 +10,7 @@
       Title="MaterialPage">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
-    </Page.Resources>s
+    </Page.Resources>
 
     <Page.DataContext>
         <Binding Path="Material" Source="{StaticResource Locator}"/>
