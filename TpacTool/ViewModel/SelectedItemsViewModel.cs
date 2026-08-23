@@ -1,0 +1,675 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
+using System.Xml;
+using System.Xml.Linq;
+using GalaSoft.MvvmLight;
+using GalaSoft.MvvmLight.CommandWpf;
+using Microsoft.Win32;
+using Ookii.Dialogs.Wpf;
+using TpacTool.Lib;
+
+namespace TpacTool
+{
+	/// <summary>
+	/// Holds the export selection independently from the tree's current selection.
+	/// This lets users change tabs or make another selection without losing queued assets.
+	/// </summary>
+	public sealed class SelectedItemsViewModel : ViewModelBase
+	{
+		private const int MaxReferenceDepth = 6;
+		private const int MaxReferencingElements = 1000;
+
+		private readonly VistaFolderBrowserDialog _folderDialog;
+		private readonly List<AssetItem> _pinnedAssets = new List<AssetItem>();
+		private readonly List<AssetItem> _transientAssets = new List<AssetItem>();
+		private string _saveLocation;
+		private string _progressText = string.Empty;
+		private bool _isBusy;
+
+		public ObservableCollection<SelectedAssetEntry> Items { get; } = new ObservableCollection<SelectedAssetEntry>();
+
+		public string SaveLocation
+		{
+			get => _saveLocation;
+			private set
+			{
+				if (_saveLocation == value)
+					return;
+				_saveLocation = value;
+				RaisePropertyChanged(nameof(SaveLocation));
+				RaiseCommandState();
+			}
+		}
+
+		public string SaveLocationDisplay => string.IsNullOrEmpty(SaveLocation) ? "No save location selected" : SaveLocation;
+
+		public string ProgressText
+		{
+			get => _progressText;
+			private set
+			{
+				if (_progressText == value)
+					return;
+				_progressText = value ?? string.Empty;
+				RaisePropertyChanged(nameof(ProgressText));
+			}
+		}
+
+		public bool IsBusy
+		{
+			get => _isBusy;
+			private set
+			{
+				if (_isBusy == value)
+					return;
+				_isBusy = value;
+				RaisePropertyChanged(nameof(IsBusy));
+				RaiseCommandState();
+			}
+		}
+
+		public ICommand SelectSaveLocationCommand { get; }
+		public ICommand ExportAllWithDependenciesCommand { get; }
+		public ICommand ExportAsSingleTpacCommand { get; }
+		public ICommand GetXmlDefinitionsCommand { get; }
+		public ICommand RemoveSelectedItemsCommand { get; }
+		public ICommand ClearCommand { get; }
+
+		public SelectedItemsViewModel()
+		{
+			_folderDialog = new VistaFolderBrowserDialog
+			{
+				Description = "Select the folder where exported assets and XML definitions will be saved",
+				UseDescriptionForTitle = true,
+				ShowNewFolderButton = true
+			};
+
+			SelectSaveLocationCommand = new RelayCommand(SelectSaveLocation);
+			ExportAllWithDependenciesCommand = new RelayCommand(ExportAllWithDependencies, CanExport);
+			ExportAsSingleTpacCommand = new RelayCommand(ExportAsSingleTpac, CanExport);
+			GetXmlDefinitionsCommand = new RelayCommand(GetXmlDefinitions, CanExport);
+			RemoveSelectedItemsCommand = new RelayCommand<object>(RemoveSelectedItems);
+			ClearCommand = new RelayCommand(Clear, () => Items.Count > 0);
+
+		}
+
+		private bool CanExport()
+		{
+			return !IsBusy && Items.Count > 0 && !string.IsNullOrWhiteSpace(SaveLocation);
+		}
+
+		private void SelectSaveLocation()
+		{
+			if (_folderDialog.ShowDialog() != true)
+				return;
+
+			SaveLocation = _folderDialog.SelectedPath;
+			RaisePropertyChanged(nameof(SaveLocationDisplay));
+		}
+
+		public void SetTransientSelection(IEnumerable<AssetItem> assets)
+		{
+			_transientAssets.Clear();
+			var selection = assets?.Where(asset => asset != null).ToList() ?? new List<AssetItem>();
+			if (selection.Count > 1)
+				foreach (var asset in selection)
+					AddUnique(_transientAssets, asset);
+			RefreshItems();
+		}
+
+		public void ClearTransientSelection()
+		{
+			if (_transientAssets.Count == 0)
+				return;
+			_transientAssets.Clear();
+			RefreshItems();
+		}
+
+		public void PinAssets(IEnumerable<AssetItem> assets)
+		{
+			if (assets == null)
+				return;
+
+			foreach (var asset in assets)
+				if (asset != null)
+					AddUnique(_pinnedAssets, asset);
+			RefreshItems();
+		}
+
+		private void RefreshItems()
+		{
+			Items.Clear();
+			foreach (var asset in _pinnedAssets)
+				Items.Add(new SelectedAssetEntry(asset));
+			foreach (var asset in _transientAssets)
+				if (!_pinnedAssets.Any(pinned => SameAsset(pinned, asset)))
+					Items.Add(new SelectedAssetEntry(asset));
+			RaiseCommandState();
+		}
+
+		private static void AddUnique(ICollection<AssetItem> assets, AssetItem asset)
+		{
+			if (!assets.Any(existing => SameAsset(existing, asset)))
+				assets.Add(asset);
+		}
+
+		private static bool SameAsset(AssetItem left, AssetItem right)
+		{
+			return ReferenceEquals(left, right) ||
+				(left != null && right != null && left.Guid != Guid.Empty && left.Guid == right.Guid);
+		}
+
+		private void RemoveSelectedItems(object parameter)
+		{
+			var listBox = parameter as System.Windows.Controls.ListBox;
+			if (listBox == null)
+				return;
+			RemoveSelectedItemsForView(listBox);
+		}
+
+		public void RemoveSelectedItemsForView(System.Windows.Controls.ListBox listBox)
+		{
+			if (listBox == null)
+				return;
+
+			var selected = listBox.SelectedItems.Cast<SelectedAssetEntry>().ToList();
+			foreach (var item in selected)
+			{
+				_pinnedAssets.RemoveAll(asset => SameAsset(asset, item.Asset));
+				_transientAssets.RemoveAll(asset => SameAsset(asset, item.Asset));
+			}
+			RefreshItems();
+		}
+
+		private void Clear()
+		{
+			_pinnedAssets.Clear();
+			_transientAssets.Clear();
+			RefreshItems();
+		}
+
+		public void Reset()
+		{
+			Clear();
+			SaveLocation = null;
+			RaisePropertyChanged(nameof(SaveLocationDisplay));
+		}
+
+		private void RaiseCommandState()
+		{
+			RaisePropertyChanged(nameof(SaveLocationDisplay));
+			CommandManager.InvalidateRequerySuggested();
+		}
+
+		private void ExportAllWithDependencies()
+		{
+			try
+			{
+				var assets = CollectDependencies(Items.Select(item => item.Asset));
+				var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				foreach (var asset in assets)
+				{
+					var name = MakeUniqueFileName(asset.Name + AssetPackage.GetTypeSuffix(asset.Type), usedNames);
+					SaveSingleAsset(asset, Path.Combine(SaveLocation, name + ".tpac"));
+				}
+
+				MessengerInstance.Send($"Exported {assets.Count} asset(s) with dependencies", MainViewModel.StatusEvent);
+				MessageBox.Show($"Exported {assets.Count} asset(s) with dependencies.\n\nSaved to:\n{SaveLocation}",
+					"Export Complete", MessageBoxButton.OK, MessageBoxImage.Information);
+			}
+			catch (Exception ex)
+			{
+				ShowError("Export All with Dependencies", ex);
+			}
+		}
+
+		private void ExportAsSingleTpac()
+		{
+			try
+			{
+				var assets = Items.Select(item => item.Asset).Where(asset => asset != null).ToList();
+				var path = Path.Combine(SaveLocation, "selected_assets.tpac");
+				var package = new AssetPackage(Guid.NewGuid());
+				package.Items.AddRange(assets);
+				package.Save(path);
+				MessengerInstance.Send($"Exported {assets.Count} selected asset(s) to {Path.GetFileName(path)}", MainViewModel.StatusEvent);
+			}
+			catch (Exception ex)
+			{
+				ShowError("Export as Single Tpac", ex);
+			}
+		}
+
+		private static List<AssetItem> CollectDependencies(IEnumerable<AssetItem> roots)
+		{
+			var result = new List<AssetItem>();
+			var exported = new HashSet<Guid>();
+			var pending = new Queue<AssetItem>(roots.Where(asset => asset != null));
+			while (pending.Count > 0)
+			{
+				var asset = pending.Dequeue();
+				if (!exported.Add(asset.Guid))
+					continue;
+				result.Add(asset);
+
+				var model = asset as Metamesh;
+				if (model != null)
+				{
+					foreach (var mesh in model.Meshes)
+					{
+						QueueMaterial(mesh.Material, pending);
+						QueueMaterial(mesh.SecondMaterial, pending);
+					}
+				}
+
+				var material = asset as Material;
+				if (material != null)
+					foreach (var texture in material.Textures.Values)
+						if (texture.TryGetItem(out var textureItem))
+							pending.Enqueue(textureItem);
+			}
+			return result;
+		}
+
+		private static void QueueMaterial(AssetDependence<Material> dependence, Queue<AssetItem> pending)
+		{
+			if (!dependence.TryGetItem(out var material))
+				return;
+			pending.Enqueue(material);
+			foreach (var texture in material.Textures.Values)
+				if (texture.TryGetItem(out var textureItem))
+					pending.Enqueue(textureItem);
+		}
+
+		private static void SaveSingleAsset(AssetItem asset, string path)
+		{
+			var package = new AssetPackage(Guid.NewGuid());
+			package.Items.Add(asset);
+			package.Save(path);
+		}
+
+		private static string MakeUniqueFileName(string baseName, ISet<string> usedNames)
+		{
+			var candidate = baseName;
+			var index = 2;
+			while (!usedNames.Add(candidate))
+				candidate = baseName + "_" + index++;
+			return candidate;
+		}
+
+		private async void GetXmlDefinitions()
+		{
+			var files = SelectXmlFiles();
+			if (files.Count == 0)
+				return;
+
+			var selectedNames = Items.Select(item => item.Asset.Name).ToList();
+			var saveLocation = SaveLocation;
+			IsBusy = true;
+			ProgressText = $"Items Scanned 0/{selectedNames.Count}";
+			try
+			{
+				var completion = await Task.Run(() => BuildXmlDefinitionReport(files, selectedNames, saveLocation,
+					(current, total) => Application.Current.Dispatcher.Invoke(
+						new Action(() => ProgressText = $"Items Scanned {current}/{total}"))));
+
+				if (completion.Warnings.Count > 0)
+					MessageBox.Show(string.Join("\n\n", completion.Warnings), "XML Scan Warnings",
+						MessageBoxButton.OK, MessageBoxImage.Warning);
+
+				MessengerInstance.Send($"Saved XML definitions for {completion.ItemCount} selected item(s)", MainViewModel.StatusEvent);
+				MessageBox.Show($"Saved XML definitions for {completion.ItemCount} selected item(s).\n\nSaved to:\n{completion.OutputPath}",
+					"XML Scan Complete", MessageBoxButton.OK, MessageBoxImage.Information);
+			}
+			catch (Exception ex)
+			{
+				ShowError("Get XML definitions", ex);
+			}
+			finally
+			{
+				ProgressText = string.Empty;
+				IsBusy = false;
+			}
+		}
+
+		private static XmlScanCompletion BuildXmlDefinitionReport(IReadOnlyList<string> files,
+			IReadOnlyList<string> selectedNames, string saveLocation, Action<int, int> reportProgress)
+		{
+			var warnings = new List<string>();
+			var documents = new List<XmlDocumentRecord>();
+			foreach (var file in files)
+			{
+				try
+				{
+					documents.Add(LoadDocument(file));
+				}
+				catch (Exception ex)
+				{
+					warnings.Add($"Could not read {file}: {ex.Message}");
+				}
+			}
+
+			var records = documents.SelectMany(document => document.Document.Elements()
+				.SelectMany(root => EnumerateRecords(root, document.FilePath))).ToList();
+			var output = new XmlDefinitionReport
+			{
+				GeneratedAtUtc = DateTime.UtcNow,
+				SearchedFiles = files.ToList(),
+				Items = new List<XmlItemReport>()
+			};
+
+			for (var index = 0; index < selectedNames.Count; index++)
+			{
+				var selectedName = selectedNames[index];
+				var report = new XmlItemReport { ItemName = selectedName, Elements = new List<XmlElementReport>() };
+				foreach (var record in records.Where(record => ContainsValue(record.Element, selectedName)))
+				{
+					var definition = CreateElementReport(record, selectedName);
+					if (report.Elements.Any(existing => existing.FileName == definition.FileName && existing.LineNumber == definition.LineNumber))
+						continue;
+					definition.ReferencingElements = FindReferencingElements(definition, records);
+					report.Elements.Add(definition);
+				}
+				output.Items.Add(report);
+				reportProgress?.Invoke(index + 1, selectedNames.Count);
+			}
+
+			var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+			var json = FormatJson(serializer.Serialize(output));
+			var outputPath = Path.Combine(saveLocation, "ItemDefinitionLocations.json");
+			File.WriteAllText(outputPath, json, new UTF8Encoding(false));
+			return new XmlScanCompletion(outputPath, output.Items.Count, warnings);
+		}
+
+		private List<string> SelectXmlFiles()
+		{
+			var result = new List<string>();
+			var dialog = new OpenFileDialog
+			{
+				Filter = "XML files (*.xml)|*.xml|All files (*.*)|*.*",
+				Multiselect = true,
+				CheckFileExists = true,
+				Title = "Select XML files to search"
+			};
+
+			while (dialog.ShowDialog() == true)
+			{
+				foreach (var file in dialog.FileNames)
+					if (!result.Contains(file, StringComparer.OrdinalIgnoreCase))
+						result.Add(file);
+
+				if (MessageBox.Show("Select XML files from another folder?", "XML file selection",
+					MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+					break;
+			}
+			return result;
+		}
+
+		private static XmlDocumentRecord LoadDocument(string path)
+		{
+			var document = XDocument.Load(path, LoadOptions.PreserveWhitespace | LoadOptions.SetLineInfo);
+			return new XmlDocumentRecord(path, document);
+		}
+
+		private static string FormatJson(string json)
+		{
+			if (string.IsNullOrEmpty(json))
+				return json;
+
+			var result = new StringBuilder(json.Length + 1024);
+			var indent = 0;
+			var inString = false;
+			var escaped = false;
+			foreach (var character in json)
+			{
+				if (inString)
+				{
+					result.Append(character);
+					if (escaped)
+						escaped = false;
+					else if (character == '\\')
+						escaped = true;
+					else if (character == '"')
+						inString = false;
+					continue;
+				}
+
+				switch (character)
+				{
+					case '"':
+						inString = true;
+						result.Append(character);
+						break;
+					case '{':
+					case '[':
+						result.Append(character).AppendLine();
+						indent++;
+						AppendIndent(result, indent);
+						break;
+					case '}':
+					case ']':
+						result.AppendLine();
+						indent = Math.Max(0, indent - 1);
+						AppendIndent(result, indent);
+						result.Append(character);
+						break;
+					case ',':
+						result.Append(character).AppendLine();
+						AppendIndent(result, indent);
+						break;
+					case ':':
+						result.Append(": ");
+						break;
+					default:
+						if (!char.IsWhiteSpace(character))
+							result.Append(character);
+						break;
+				}
+			}
+			return result.ToString();
+		}
+
+		private static void AppendIndent(StringBuilder builder, int indent)
+		{
+			builder.Append(' ', indent * 2);
+		}
+
+		private static IEnumerable<XmlRecord> EnumerateRecords(XElement root, string filePath)
+		{
+			foreach (var element in root.DescendantsAndSelf())
+				yield return new XmlRecord(element, filePath);
+		}
+
+		private static bool ContainsValue(XElement element, string value)
+		{
+			return element.Attributes().Any(attribute => ContainsToken(attribute.Value, value)) ||
+				(element.Nodes().OfType<XText>().Any(text => ContainsToken(text.Value, value)));
+		}
+
+		private static bool ContainsToken(string source, string value)
+		{
+			if (string.Equals(source, value, StringComparison.OrdinalIgnoreCase))
+				return true;
+			return source.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
+		}
+
+		private static XmlElementReport CreateElementReport(XmlRecord record, string selectedName)
+		{
+			var element = record.Element;
+			// A property node such as <mesh>horse_brown</mesh> is represented by
+			// its containing record, when one is available.
+			var propertyName = element.Name.LocalName;
+			var isPropertyElement = propertyName.Equals("id", StringComparison.OrdinalIgnoreCase) ||
+				propertyName.Equals("mesh", StringComparison.OrdinalIgnoreCase) ||
+				propertyName.Equals("model", StringComparison.OrdinalIgnoreCase) ||
+				propertyName.Equals("material", StringComparison.OrdinalIgnoreCase) ||
+				propertyName.Equals("texture", StringComparison.OrdinalIgnoreCase) ||
+				propertyName.Equals("reference", StringComparison.OrdinalIgnoreCase) ||
+				propertyName.Equals("value", StringComparison.OrdinalIgnoreCase);
+			if (element.Parent != null && ((element.Attributes().Count() == 0 && !element.Elements().Any()) || isPropertyElement))
+				element = element.Parent;
+
+			return new XmlElementReport
+			{
+				FileName = Path.GetFileName(record.FileName),
+				LineNumber = GetLineNumber(element),
+				Element = element.ToString(SaveOptions.DisableFormatting),
+				MatchingValue = selectedName,
+				ReferencingElements = new List<XmlReferenceReport>()
+			};
+		}
+
+		private static List<XmlReferenceReport> FindReferencingElements(XmlElementReport definition, List<XmlRecord> records)
+		{
+			var result = new List<XmlReferenceReport>();
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var visitedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var queued = new Queue<KeyDepth>();
+			foreach (var key in ExtractIds(definition.Element))
+				if (visitedKeys.Add(key))
+					queued.Enqueue(new KeyDepth(key, 0));
+
+			while (queued.Count > 0 && result.Count < MaxReferencingElements)
+			{
+				var current = queued.Dequeue();
+				foreach (var record in records)
+				{
+					if (!ContainsValue(record.Element, current.Key))
+						continue;
+					var report = CreateElementReport(record, current.Key);
+					var identity = report.FileName + "|" + report.LineNumber + "|" + report.Element;
+					if (report.FileName == definition.FileName && report.LineNumber == definition.LineNumber || !seen.Add(identity))
+						continue;
+
+					result.Add(new XmlReferenceReport
+					{
+						ReferencedId = current.Key,
+						FileName = report.FileName,
+						LineNumber = report.LineNumber,
+						Element = report.Element
+					});
+
+					if (current.Depth < MaxReferenceDepth)
+						foreach (var id in ExtractIds(report.Element))
+							if (visitedKeys.Add(id))
+								queued.Enqueue(new KeyDepth(id, current.Depth + 1));
+					if (result.Count >= MaxReferencingElements)
+						break;
+				}
+			}
+			return result;
+		}
+
+		private static IEnumerable<string> ExtractIds(string xml)
+		{
+			XElement element;
+			try { element = XElement.Parse(xml, LoadOptions.PreserveWhitespace); }
+			catch { yield break; }
+
+			foreach (var attribute in element.DescendantsAndSelf().Attributes()
+				.Where(attribute => attribute.Name.LocalName.Equals("id", StringComparison.OrdinalIgnoreCase) ||
+					attribute.Name.LocalName.EndsWith("id", StringComparison.OrdinalIgnoreCase)))
+				if (!string.IsNullOrWhiteSpace(attribute.Value))
+					yield return attribute.Value;
+
+			foreach (var child in element.Descendants().Where(child =>
+				child.Name.LocalName.Equals("id", StringComparison.OrdinalIgnoreCase) ||
+				child.Name.LocalName.EndsWith("id", StringComparison.OrdinalIgnoreCase)))
+				if (!child.Elements().Any() && !string.IsNullOrWhiteSpace(child.Value))
+					yield return child.Value;
+		}
+
+		private static int GetLineNumber(XElement element)
+		{
+			return (element as IXmlLineInfo)?.HasLineInfo() == true ? ((IXmlLineInfo)element).LineNumber : 0;
+		}
+
+		private void ShowError(string operation, Exception ex)
+		{
+			MessageBox.Show(ex.Message, operation + " failed", MessageBoxButton.OK, MessageBoxImage.Error);
+		}
+
+		public sealed class SelectedAssetEntry
+		{
+			public AssetItem Asset { get; }
+			public string Name => Asset.Name;
+			public string Type => AssetPackage.GetTypeSuffix(Asset.Type).TrimStart('_').ToUpperInvariant();
+
+			public SelectedAssetEntry(AssetItem asset) { Asset = asset; }
+		}
+
+		private sealed class XmlDocumentRecord
+		{
+			public string FilePath { get; }
+			public XDocument Document { get; }
+			public XmlDocumentRecord(string filePath, XDocument document) { FilePath = filePath; Document = document; }
+		}
+
+		private sealed class XmlRecord
+		{
+			public XElement Element { get; }
+			public string FileName { get; }
+			public XmlRecord(XElement element, string fileName) { Element = element; FileName = fileName; }
+		}
+
+		private sealed class KeyDepth
+		{
+			public string Key { get; }
+			public int Depth { get; }
+			public KeyDepth(string key, int depth) { Key = key; Depth = depth; }
+		}
+
+		private sealed class XmlScanCompletion
+		{
+			public string OutputPath { get; }
+			public int ItemCount { get; }
+			public List<string> Warnings { get; }
+
+			public XmlScanCompletion(string outputPath, int itemCount, List<string> warnings)
+			{
+				OutputPath = outputPath;
+				ItemCount = itemCount;
+				Warnings = warnings;
+			}
+		}
+
+		public sealed class XmlDefinitionReport
+		{
+			public DateTime GeneratedAtUtc { get; set; }
+			public List<string> SearchedFiles { get; set; }
+			public List<XmlItemReport> Items { get; set; }
+		}
+
+		public sealed class XmlItemReport
+		{
+			public string ItemName { get; set; }
+			public List<XmlElementReport> Elements { get; set; }
+		}
+
+		public sealed class XmlElementReport
+		{
+			public string FileName { get; set; }
+			public int LineNumber { get; set; }
+			public string MatchingValue { get; set; }
+			public string Element { get; set; }
+			public List<XmlReferenceReport> ReferencingElements { get; set; }
+		}
+
+		public sealed class XmlReferenceReport
+		{
+			public string ReferencedId { get; set; }
+			public string FileName { get; set; }
+			public int LineNumber { get; set; }
+			public string Element { get; set; }
+		}
+	}
+}

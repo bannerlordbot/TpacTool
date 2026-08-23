@@ -68,6 +68,8 @@ namespace TpacTool
 
 		public AssetManager AssetManager { private set; get; }
 
+		public SelectedItemsViewModel SelectedItemsPanel { get; } = new SelectedItemsViewModel();
+
 		private VistaFolderBrowserDialog assetFolderDialog;
 
 		public ICommand OpenAssetFolderCommand { set; get; }
@@ -86,7 +88,20 @@ namespace TpacTool
 
 		public ObservableCollection<BetterWpfControls.TabItem> TabPages { private set; get; }
 
-		public int SelectedIndex { set; get; } = -1;
+		private int _selectedIndex = -1;
+
+		public int SelectedIndex
+		{
+			get => _selectedIndex;
+			set
+			{
+				if (_selectedIndex == value)
+					return;
+				_selectedIndex = value;
+				SelectedItemsPanel.ClearTransientSelection();
+				RaisePropertyChanged(nameof(SelectedIndex));
+			}
+		}
 
 		public Uri AssetPanelUri { set; get; }
 
@@ -268,6 +283,7 @@ namespace TpacTool
 
 		private void BeforeLoad()
 		{
+			SelectedItemsPanel.Reset();
 			MessengerInstance.Send<object>(null, CleanupEvent);
 			foreach (var tabItem in TabPages)
 			{
@@ -356,7 +372,6 @@ namespace TpacTool
 			}
 
 			SelectedIndex = 4; // select model page
-			RaisePropertyChanged("SelectedIndex");
 			GC.Collect();
 		}
 

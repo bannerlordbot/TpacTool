@@ -43,6 +43,7 @@
         </Grid.Background>
 		<TreeView x:Name="AssetTree" Margin="0,0,0,36" ItemsSource="{Binding TreeItemSource}"
 		          PreviewMouseLeftButtonDown="AssetTree_PreviewMouseLeftButtonDown"
+		          PreviewMouseRightButtonDown="AssetTree_PreviewMouseRightButtonDown"
 		          SelectedItemChanged="AssetTree_SelectedItemChanged"
                   VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
             <TreeView.ItemContainerStyle>
@@ -58,7 +59,7 @@
                                 <MenuItem Header="Mark Asset for Deletion" Command="{Binding MarkForDeletionCommand}" IsEnabled="{Binding CanMarkForDeletion}"/>
                                 <MenuItem Header="Unmark Deletion" Command="{Binding UnmarkDeletionCommand}" IsEnabled="{Binding CanUnmarkDeletion}"/>
                                 <MenuItem Header="Save Pending Deletions" Command="{Binding SavePendingDeletionsCommand}"/>
-								<MenuItem Header="Export Selected Assets to TPAC" Command="{Binding ExportSelectedAssetsCommand}"/>
+								<MenuItem Header="Add Selected Items to Export List" Command="{Binding ExportSelectedAssetsCommand}"/>
                             </ContextMenu>
                         </Setter.Value>
                     </Setter>
@@ -69,7 +70,7 @@
         <ToggleButton Content="{StaticResource Icon_Folder}" ToolTip="{x:Static loc:Resources.AssetTree_Grouped_Tooltip}" HorizontalAlignment="Left" Margin="5,0,0,5" VerticalAlignment="Bottom" Height="24" Width="24" IsChecked="{Binding IsPackageMode, Mode=TwoWay}"/>
         <TextBox Height="24" Text="{Binding FilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, Delay=300}" Margin="34,0,122,5" TextWrapping="Wrap" VerticalAlignment="Bottom" ToolTip="{x:Static loc:Resources.AssetTree_Filter_Tooltip}"/>
         <TextBlock Text="Selected: {Binding SelectedAssetCount, Mode=OneWay}" HorizontalAlignment="Left" Margin="34,0,0,31" VerticalAlignment="Bottom"/>
-        <Button Content="Export Selected" Command="{Binding ExportSelectedAssetsCommand}" HorizontalAlignment="Right" Margin="0,0,122,5" VerticalAlignment="Bottom" Width="100" Height="24"/>
+        <Button Content="Add Selected" Command="{Binding ExportSelectedAssetsCommand}" HorizontalAlignment="Right" Margin="0,0,122,5" VerticalAlignment="Bottom" Width="100" Height="24"/>
         <Button Command="{Binding SavePendingDeletionsCommand}" HorizontalAlignment="Right" Margin="0,0,26,5" VerticalAlignment="Bottom" Width="90" Height="24">
             <TextBlock>
                 <Run Text="Save "/>

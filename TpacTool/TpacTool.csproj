@@ -120,6 +120,7 @@
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Core" />
     <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Data.DataSetExtensions" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Xaml">
@@ -188,6 +189,10 @@
     <Compile Include="Page\AssetTreePage.xaml.cs">
       <DependentUpon>AssetTreePage.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Page\SelectedItemsPage.xaml.cs">
+      <DependentUpon>SelectedItemsPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="ViewModel\SelectedItemsViewModel.cs" />
     <Compile Include="Page\BlankPage.xaml.cs">
       <DependentUpon>BlankPage.xaml</DependentUpon>
     </Compile>
@@ -287,6 +292,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Page\TexturePage.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Page\SelectedItemsPage.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

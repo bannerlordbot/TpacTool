@@ -8,7 +8,7 @@
         xmlns:loc="clr-namespace:TpacTool.Properties"
         xmlns:Custom="BetterWpfControls" x:Class="TpacTool.MainWindow"
         mc:Ignorable="d"
-        Title="TpacTool" Height="600" Width="1000" DataContext="{Binding Main, Source={StaticResource Locator}}" Closing="Window_Closing" MouseMove="Window_MouseMove" MouseUp="Window_MouseUp">
+        Title="TpacTool" Height="900" Width="1080" DataContext="{Binding Main, Source={StaticResource Locator}}" Closing="Window_Closing" MouseMove="Window_MouseMove" MouseUp="Window_MouseUp">
     <Window.Resources>
         <local:StringEqualConverter x:Key="StringEqualConverter"/>
         <local:ArrayGetterConverter x:Key="ArrayGetterConverter"/>
@@ -20,11 +20,15 @@
             <ColumnDefinition Width="5*"/>
             <ColumnDefinition Width="5*"/>
             <ColumnDefinition Width="11*"/>
+            <ColumnDefinition Width="5*" MinWidth="220"/>
         </Grid.ColumnDefinitions>
-        <StatusBar Margin="0" VerticalAlignment="Bottom" Height="26" Grid.ColumnSpan="3">
-            <TextBlock Margin="5,0,0,0" Text="{Binding StatusMsg, Mode=OneWay}" />
+        <StatusBar Margin="0" VerticalAlignment="Bottom" Height="26" Grid.ColumnSpan="4" HorizontalContentAlignment="Stretch">
+            <DockPanel LastChildFill="True">
+                <TextBlock DockPanel.Dock="Right" Margin="8,0,5,0" FontWeight="SemiBold" Text="{Binding SelectedItemsPanel.ProgressText, Mode=OneWay}" />
+                <TextBlock Margin="5,0,0,0" Text="{Binding StatusMsg, Mode=OneWay}" />
+            </DockPanel>
         </StatusBar>
-        <Menu Height="26" Margin="0" VerticalAlignment="Top" Grid.ColumnSpan="3">
+        <Menu Height="26" Margin="0" VerticalAlignment="Top" Grid.ColumnSpan="4">
             <MenuItem Header="{x:Static loc:Resources.Main_Menu_File}" Height="24" Margin="0,1,0,0">
                 <MenuItem Header="{x:Static loc:Resources.Main_Menu_File_OpenAssetFolder}" InputGestureText="Ctrl+O" Command="{Binding OpenAssetFolderCommand}"/>
                 <Separator/>
@@ -78,5 +82,11 @@
         </Grid>
         <GridSplitter Grid.Column="1" Width="5" Margin="0,26"/>
         <Frame Grid.Column="2" Margin="0,26" Background="Gray" NavigationUIVisibility="Hidden" Source="{Binding AssetPreviewUri, Mode=OneWay}"/>
+        <GridSplitter Grid.Column="2" Width="5" Margin="0,26" HorizontalAlignment="Right" />
+        <Frame Grid.Column="3" Margin="5,26,0,26" NavigationUIVisibility="Hidden">
+            <Frame.Content>
+                <local:SelectedItemsPage />
+            </Frame.Content>
+        </Frame>
     </Grid>
 </Window>

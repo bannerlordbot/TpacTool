@@ -35,8 +35,6 @@ namespace TpacTool
 
 		private AssetItem _selectedAsset;
 
-		private readonly SaveFileDialog _exportSaveFileDialog;
-
 		private IReadOnlyList<AssetItem> _selectedAssets = new List<AssetItem>();
 
 		public List<AssetViewModel> PackageNodes { private set; get; }
@@ -139,14 +137,6 @@ namespace TpacTool
 			OpenInExplorerCommand = new RelayCommand(OpenInExplorer, () => !string.IsNullOrEmpty(SelectedFilePath));
 			CopyPathCommand = new RelayCommand(CopyPath, () => !string.IsNullOrEmpty(SelectedFilePath));
 			SavePendingDeletionsCommand = new RelayCommand(SavePendingDeletions, () => PendingDeletionCount > 0);
-			_exportSaveFileDialog = new SaveFileDialog
-			{
-				AddExtension = true,
-				CreatePrompt = false,
-				OverwritePrompt = true,
-				Filter = "TPAC (*.tpac)|*.tpac",
-				Title = "Export Selected Assets"
-			};
 			ExportSelectedAssetsCommand = new RelayCommand(ExportSelectedAssets, () => SelectedAssetCount > 0);
 
 			MessengerInstance.Register<object>(this, RefreshEvent, _ => UpdateAssetTree());
@@ -219,6 +209,7 @@ namespace TpacTool
 			_selectedAssets = selectedAssets.AsReadOnly();
 			SelectAsset(activeAsset);
 			MessengerInstance.Send((IReadOnlyList<AssetItem>)selectedAssets.AsReadOnly(), AssetsSelectedEvent);
+			SimpleIoc.Default.GetInstance<MainViewModel>().SelectedItemsPanel.SetTransientSelection(selectedAssets);
 			RaisePropertyChanged(nameof(SelectedAssets));
 			RaisePropertyChanged(nameof(SelectedAssetCount));
 			CommandManager.InvalidateRequerySuggested();
@@ -226,17 +217,15 @@ namespace TpacTool
 
 		private void ExportSelectedAssets()
 		{
-			if (_selectedAssets.Count == 0 || _exportSaveFileDialog.ShowDialog() != true)
+			if (_selectedAssets.Count == 0)
 				return;
 
-			var outputPath = _exportSaveFileDialog.FileName;
-			if (!outputPath.EndsWith(".tpac", StringComparison.OrdinalIgnoreCase))
-				outputPath += ".tpac";
-
-			var exportPackage = new AssetPackage(Guid.NewGuid());
-			exportPackage.Items.AddRange(_selectedAssets);
-			exportPackage.Save(outputPath);
-			MessengerInstance.Send($"Exported {_selectedAssets.Count} selected asset(s)", MainViewModel.StatusEvent);
+			// Selection is now queued in the persistent export panel.  The old
+			// implementation tried to save a package directly from the tree
+			// selection, which could terminate the application while serializing
+			// unloaded external data segments.
+			SimpleIoc.Default.GetInstance<MainViewModel>().SelectedItemsPanel.PinAssets(_selectedAssets);
+			MessengerInstance.Send($"Added {_selectedAssets.Count} selected asset(s) to the export list", MainViewModel.StatusEvent);
 		}
 
 		public void MarkAssetForDeletion(AssetViewModel.Item node)
