@@ -274,6 +274,7 @@ namespace TpacTool
 			AssetManager.Load(dir, AssetManagerCallback);
 			if (_loadingWindow.ShowDialog() == true)
 			{
+				SelectedItemsPanel.SetAssetPackagesFolder(dir.FullName);
 				Settings.Default.UpdateWorkDir(dir);
 				Settings.Default.Save();
 				RefreshRecents();

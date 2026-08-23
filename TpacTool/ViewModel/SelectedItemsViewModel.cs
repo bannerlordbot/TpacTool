@@ -33,6 +33,7 @@ namespace TpacTool
 		private readonly List<AssetItem> _pinnedAssets = new List<AssetItem>();
 		private readonly List<AssetItem> _transientAssets = new List<AssetItem>();
 		private string _saveLocation;
+		private string _assetPackagesFolder;
 		private string _progressText = string.Empty;
 		private bool _isBusy;
 
@@ -203,6 +204,11 @@ namespace TpacTool
 			Clear();
 			SaveLocation = null;
 			RaisePropertyChanged(nameof(SaveLocationDisplay));
+		}
+
+		public void SetAssetPackagesFolder(string path)
+		{
+			_assetPackagesFolder = path;
 		}
 
 		private void RaiseCommandState()
@@ -403,6 +409,9 @@ namespace TpacTool
 				CheckFileExists = true,
 				Title = "Select XML files to search"
 			};
+			var parentFolder = GetAssetPackagesParentFolder();
+			if (!string.IsNullOrEmpty(parentFolder) && Directory.Exists(parentFolder))
+				dialog.InitialDirectory = parentFolder;
 
 			while (dialog.ShowDialog() == true)
 			{
@@ -415,6 +424,22 @@ namespace TpacTool
 					break;
 			}
 			return result;
+		}
+
+		private string GetAssetPackagesParentFolder()
+		{
+			if (string.IsNullOrWhiteSpace(_assetPackagesFolder))
+				return null;
+
+			try
+			{
+				var assetPackagesDirectory = new DirectoryInfo(_assetPackagesFolder);
+				return assetPackagesDirectory.Parent?.FullName;
+			}
+			catch (ArgumentException)
+			{
+				return null;
+			}
 		}
 
 		private static XmlDocumentRecord LoadDocument(string path)
