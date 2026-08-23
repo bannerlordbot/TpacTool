@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -362,7 +363,7 @@ namespace TpacTool
 				.SelectMany(root => EnumerateRecords(root, document.FilePath))).ToList();
 			var output = new XmlDefinitionReport
 			{
-				GeneratedAtUtc = DateTime.UtcNow,
+				GeneratedAtUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
 				SearchedFiles = files.ToList(),
 				Items = new List<XmlItemReport>()
 			};
@@ -385,8 +386,10 @@ namespace TpacTool
 
 			var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 			var json = FormatJson(serializer.Serialize(output));
-			var outputPath = Path.Combine(saveLocation, "ItemDefinitionLocations.json");
+			var outputPath = Path.Combine(saveLocation, "ItemDefinitions.json");
 			File.WriteAllText(outputPath, json, new UTF8Encoding(false));
+			var yamlPath = Path.Combine(saveLocation, "ItemDefinitions.yaml");
+			File.WriteAllText(yamlPath, FormatYaml(output), new UTF8Encoding(false));
 			return new XmlScanCompletion(outputPath, output.Items.Count, warnings);
 		}
 
@@ -424,6 +427,14 @@ namespace TpacTool
 		{
 			if (string.IsNullOrEmpty(json))
 				return json;
+
+			// JavaScriptSerializer escapes XML characters and non-ASCII characters as
+			// unicode sequences (for example, \u003c). Those escapes are valid JSON,
+			// but make the XML difficult to read or copy into an XML file. Decode only
+			// unicode escapes; quotes, backslashes, and newlines must remain escaped so
+			// the resulting report stays valid JSON.
+			json = System.Text.RegularExpressions.Regex.Replace(json, @"\\u([0-9a-fA-F]{4})",
+				match => ((char)Convert.ToInt32(match.Groups[1].Value, 16)).ToString());
 
 			var result = new StringBuilder(json.Length + 1024);
 			var indent = 0;
@@ -483,6 +494,57 @@ namespace TpacTool
 			builder.Append(' ', indent * 2);
 		}
 
+		private static string FormatYaml(XmlDefinitionReport report)
+		{
+			var yaml = new StringBuilder();
+			yaml.AppendLine("GeneratedAtUtc: " + YamlQuote(report.GeneratedAtUtc));
+			yaml.AppendLine("SearchedFiles:");
+			foreach (var file in report.SearchedFiles ?? new List<string>())
+				yaml.AppendLine("  - " + YamlPath(file));
+
+			yaml.AppendLine("Items:");
+			foreach (var item in report.Items ?? new List<XmlItemReport>())
+			{
+				yaml.AppendLine("  - ItemName: " + YamlQuote(item.ItemName));
+				yaml.AppendLine("    Elements:");
+				foreach (var element in item.Elements ?? new List<XmlElementReport>())
+				{
+					yaml.AppendLine("      - FileName: " + YamlPath(element.FileName));
+					yaml.AppendLine("        LineNumber: " + element.LineNumber);
+					yaml.AppendLine("        MatchingValue: " + YamlQuote(element.MatchingValue));
+					AppendYamlBlock(yaml, "        Element", element.Element, 10);
+					yaml.AppendLine("        ReferencingElements:");
+					foreach (var reference in element.ReferencingElements ?? new List<XmlReferenceReport>())
+					{
+						yaml.AppendLine("          - ReferencedId: " + YamlQuote(reference.ReferencedId));
+						yaml.AppendLine("            FileName: " + YamlPath(reference.FileName));
+						yaml.AppendLine("            LineNumber: " + reference.LineNumber);
+						AppendYamlBlock(yaml, "            Element", reference.Element, 14);
+					}
+				}
+			}
+			return yaml.ToString();
+		}
+
+		private static void AppendYamlBlock(StringBuilder yaml, string propertyName, string value, int contentIndent)
+		{
+			yaml.AppendLine(propertyName + ": |");
+			var lines = (value ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+			foreach (var line in lines)
+				yaml.AppendLine(new string(' ', contentIndent) + line);
+		}
+
+		private static string YamlQuote(string value)
+		{
+			return "'" + (value ?? string.Empty).Replace("'", "''") + "'";
+		}
+
+		private static string YamlPath(string value)
+		{
+			// Backslashes are literal characters in a YAML plain scalar.
+			return value ?? string.Empty;
+		}
+
 		private static IEnumerable<XmlRecord> EnumerateRecords(XElement root, string filePath)
 		{
 			foreach (var element in root.DescendantsAndSelf())
@@ -491,15 +553,16 @@ namespace TpacTool
 
 		private static bool ContainsValue(XElement element, string value)
 		{
-			return element.Attributes().Any(attribute => ContainsToken(attribute.Value, value)) ||
-				(element.Nodes().OfType<XText>().Any(text => ContainsToken(text.Value, value)));
+			// A reference is valid only when the complete value of an attribute or
+			// text field matches. Substring matching incorrectly treats IDs such as
+			// "vs_broigne_with_armpads" as references to "vs_broigne".
+			return element.Attributes().Any(attribute => IsExactValue(attribute.Value, value)) ||
+				element.Nodes().OfType<XText>().Any(text => IsExactValue(text.Value, value));
 		}
 
-		private static bool ContainsToken(string source, string value)
+		private static bool IsExactValue(string source, string value)
 		{
-			if (string.Equals(source, value, StringComparison.OrdinalIgnoreCase))
-				return true;
-			return source.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
+			return string.Equals(source?.Trim(), value?.Trim(), StringComparison.OrdinalIgnoreCase);
 		}
 
 		private static XmlElementReport CreateElementReport(XmlRecord record, string selectedName)
@@ -520,12 +583,21 @@ namespace TpacTool
 
 			return new XmlElementReport
 			{
-				FileName = Path.GetFileName(record.FileName),
+				FileName = record.FileName,
 				LineNumber = GetLineNumber(element),
-				Element = element.ToString(SaveOptions.DisableFormatting),
+				Element = FormatXml(element),
 				MatchingValue = selectedName,
 				ReferencingElements = new List<XmlReferenceReport>()
 			};
+		}
+
+		private static string FormatXml(XElement element)
+		{
+			// The source documents are loaded with PreserveWhitespace so line numbers
+			// remain accurate. Parse a clean copy for output so existing one-line or
+			// inconsistent whitespace does not carry into the report.
+			var cleanElement = XElement.Parse(element.ToString(SaveOptions.DisableFormatting), LoadOptions.None);
+			return cleanElement.ToString(SaveOptions.None);
 		}
 
 		private static List<XmlReferenceReport> FindReferencingElements(XmlElementReport definition, List<XmlRecord> records)
@@ -534,7 +606,10 @@ namespace TpacTool
 			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			var visitedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			var queued = new Queue<KeyDepth>();
-			foreach (var key in ExtractIds(definition.Element))
+			// The initial definition may contain nested IDs belonging to unrelated
+			// children (for example, a CraftingPiece contains Material IDs). Start
+			// recursion only from the definition element's own ID.
+			foreach (var key in ExtractIds(definition.Element, true))
 				if (visitedKeys.Add(key))
 					queued.Enqueue(new KeyDepth(key, 0));
 
@@ -543,7 +618,10 @@ namespace TpacTool
 				var current = queued.Dequeue();
 				foreach (var record in records)
 				{
-					if (!ContainsValue(record.Element, current.Key))
+					// References are followed through explicit id attributes only. Other
+					// fields such as mesh, name, material, or text can describe a related
+					// asset without actually referencing its XML ID.
+					if (!ContainsIdValue(record.Element, current.Key))
 						continue;
 					var report = CreateElementReport(record, current.Key);
 					var identity = report.FileName + "|" + report.LineNumber + "|" + report.Element;
@@ -559,7 +637,9 @@ namespace TpacTool
 					});
 
 					if (current.Depth < MaxReferenceDepth)
-						foreach (var id in ExtractIds(report.Element))
+						// Continue recursion only from the referenced result's root ID;
+						// never use IDs belonging to nested child elements.
+						foreach (var id in ExtractIds(report.Element, true))
 							if (visitedKeys.Add(id))
 								queued.Enqueue(new KeyDepth(id, current.Depth + 1));
 					if (result.Count >= MaxReferencingElements)
@@ -569,21 +649,30 @@ namespace TpacTool
 			return result;
 		}
 
-		private static IEnumerable<string> ExtractIds(string xml)
+		private static bool ContainsIdValue(XElement element, string value)
+		{
+			return element.Attributes().Any(attribute =>
+				attribute.Name.LocalName.Equals("id", StringComparison.OrdinalIgnoreCase) &&
+				IsExactValue(attribute.Value, value));
+		}
+
+		private static IEnumerable<string> ExtractIds(string xml, bool rootOnly)
 		{
 			XElement element;
 			try { element = XElement.Parse(xml, LoadOptions.PreserveWhitespace); }
 			catch { yield break; }
 
-			foreach (var attribute in element.DescendantsAndSelf().Attributes()
-				.Where(attribute => attribute.Name.LocalName.Equals("id", StringComparison.OrdinalIgnoreCase) ||
-					attribute.Name.LocalName.EndsWith("id", StringComparison.OrdinalIgnoreCase)))
+			var elements = rootOnly ? new[] { element } : element.DescendantsAndSelf();
+			foreach (var attribute in elements.Attributes()
+				.Where(attribute => attribute.Name.LocalName.Equals("id", StringComparison.OrdinalIgnoreCase)))
 				if (!string.IsNullOrWhiteSpace(attribute.Value))
 					yield return attribute.Value;
 
+			if (rootOnly)
+				 yield break;
+
 			foreach (var child in element.Descendants().Where(child =>
-				child.Name.LocalName.Equals("id", StringComparison.OrdinalIgnoreCase) ||
-				child.Name.LocalName.EndsWith("id", StringComparison.OrdinalIgnoreCase)))
+				child.Name.LocalName.Equals("id", StringComparison.OrdinalIgnoreCase)))
 				if (!child.Elements().Any() && !string.IsNullOrWhiteSpace(child.Value))
 					yield return child.Value;
 		}
@@ -644,7 +733,7 @@ namespace TpacTool
 
 		public sealed class XmlDefinitionReport
 		{
-			public DateTime GeneratedAtUtc { get; set; }
+			public string GeneratedAtUtc { get; set; }
 			public List<string> SearchedFiles { get; set; }
 			public List<XmlItemReport> Items { get; set; }
 		}

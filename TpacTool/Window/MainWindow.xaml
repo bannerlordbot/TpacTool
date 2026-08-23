@@ -17,9 +17,9 @@
     </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="5*"/>
-            <ColumnDefinition Width="5*"/>
-            <ColumnDefinition Width="11*"/>
+            <ColumnDefinition Width="7*"/>
+            <ColumnDefinition Width="7*"/>
+            <ColumnDefinition Width="9*"/>
             <ColumnDefinition Width="5*" MinWidth="220"/>
         </Grid.ColumnDefinitions>
         <StatusBar Margin="0" VerticalAlignment="Bottom" Height="26" Grid.ColumnSpan="4" HorizontalContentAlignment="Stretch">
