@@ -57,7 +57,7 @@ namespace TpacTool
 			{
 				if (Asset == null)
 					return false;
-				return _selectedAssets.OfType<Material>().Any();
+				return true;
 			}
 		}
 
@@ -282,7 +282,7 @@ namespace TpacTool
 				if (_exportSaveFileDialog.ShowDialog() == true)
 				{
 					var filePath = _exportSaveFileDialog.FileName;
-					assetPackage.ExportSingleAsset(Asset, System.IO.Path.GetDirectoryName(filePath), System.IO.Path.GetFileNameWithoutExtension(filePath));
+					mainVm.SelectedItemsPanel.ExportAssetToFile(Asset, filePath);
 					MessengerInstance.Send<object>(null, AssetTreeViewModel.RefreshEvent);
 				}
 			}
@@ -290,58 +290,9 @@ namespace TpacTool
 
 		private void ExportSingleAssetWithDependencies()
 		{
-			if (Asset == null)
-				return;
-
-			var roots = _selectedAssets.OfType<Material>().Cast<AssetItem>().ToList();
-			if (roots.Count == 0)
-				roots.Add(Asset);
-
-			_exportSaveFileDialog.FileName = roots.Count == 1
-				? roots[0].Name + AssetPackage.GetTypeSuffix(roots[0].Type)
-				: "selected_materials_with_dependencies.tpac";
-			if (_exportSaveFileDialog.ShowDialog() != true)
-				return;
-
-			var directory = System.IO.Path.GetDirectoryName(_exportSaveFileDialog.FileName);
-			if (string.IsNullOrEmpty(directory))
-				return;
-
-			var assetsToExport = new List<AssetItem>();
-			var exportedGuids = new HashSet<Guid>();
-			var pending = new Queue<AssetItem>(roots);
-			while (pending.Count > 0)
-			{
-				var assetItem = pending.Dequeue();
-				AddUniqueAsset(assetItem, assetsToExport, exportedGuids);
-				var material = assetItem as Material;
-				if (material == null)
-					continue;
-
-				foreach (var textureDep in material.Textures.Values)
-					if (textureDep.TryGetItem(out var texture) && !exportedGuids.Contains(texture.Guid))
-						pending.Enqueue(texture);
-			}
-
-			var outputPath = _exportSaveFileDialog.FileName;
-			if (!outputPath.EndsWith(".tpac", StringComparison.OrdinalIgnoreCase))
-				outputPath += ".tpac";
-			var exportPackage = new AssetPackage(Guid.NewGuid());
-			exportPackage.Items.AddRange(assetsToExport);
-			exportPackage.Save(outputPath);
-
-			MessengerInstance.Send<object>(null, AssetTreeViewModel.RefreshEvent);
-		}
-
-		private static void AddUniqueAsset(AssetItem assetItem, ICollection<AssetItem> assets, ISet<Guid> exportedGuids)
-		{
-			if (assetItem == null)
-				return;
-
-			if (exportedGuids.Add(assetItem.Guid))
-			{
-				assets.Add(assetItem);
-			}
+			if (Asset == null) return;
+			ServiceLocator.Current.GetInstance<MainViewModel>().SelectedItemsPanel
+				.ExportAssetsToFolder(new AssetItem[] { Asset });
 		}
 
 		public class TextureSlotItem

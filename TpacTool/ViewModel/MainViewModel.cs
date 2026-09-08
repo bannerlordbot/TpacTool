@@ -373,6 +373,7 @@ namespace TpacTool
 			}
 
 			SelectedIndex = 4; // select model page
+			SelectedItemsPanel.RestoreCachedList(AssetManager.LoadedAssets);
 			GC.Collect();
 		}
 

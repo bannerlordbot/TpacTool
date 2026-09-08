@@ -91,6 +91,7 @@ namespace TpacTool.Lib
 		public Mesh()
 		{
 			Name = String.Empty;
+			Flags = new List<string>();
 			Lod = 0;
 			IsCompleteMesh = true;
 			UnknownUint1 = 2;

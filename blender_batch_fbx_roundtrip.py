@@ -26,8 +26,10 @@ import os
 import sys
 
 # ---------- 可配置项 ----------
-IMPORT_ROOT = r"D:\用户文档\Desktop\Bannerlord\animations\human_skeleton"
-EXPORT_ROOT = r"D:\用户文档\Desktop\Bannerlord\benlender_export\animations\human_skeleton"
+IMPORT_ROOT = os.environ.get("TPAC_FBX_IMPORT_DIR", "")
+EXPORT_ROOT = os.environ.get("TPAC_FBX_EXPORT_DIR", "")
+if not IMPORT_ROOT or not EXPORT_ROOT:
+    raise ValueError("Set TPAC_FBX_IMPORT_DIR and TPAC_FBX_EXPORT_DIR before running.")
 
 FBX_IMPORT_OP = "import_scene.fbx"   # 经典(旧) FBX 导入器
 FBX_EXPORT_OP = "export_scene.fbx"   # FBX 导出器

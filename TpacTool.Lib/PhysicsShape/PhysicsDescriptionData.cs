@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using JetBrains.Annotations;
@@ -31,6 +31,10 @@ namespace TpacTool.Lib
 
 		public override void ReadData(BinaryReader stream, IDictionary<object, object> userdata, int totalSize)
 		{
+			// Preserve opaque fields for export after this segment has been loaded.
+			var start = stream.BaseStream.Position;
+			base.ReadData(stream, userdata, totalSize);
+			stream.BaseStream.Position = start;
 			Name = stream.ReadSizedString();
 
 			int length = stream.ReadInt32();

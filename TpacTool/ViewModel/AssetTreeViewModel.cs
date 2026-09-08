@@ -49,6 +49,8 @@ namespace TpacTool
 
 		public ICommand SavePendingDeletionsCommand { private set; get; }
 
+		public ICommand ExportTpacsCommand { get; private set; }
+
 		public ICommand ExportSelectedAssetsCommand { private set; get; }
 
 		public IReadOnlyList<AssetItem> SelectedAssets => _selectedAssets;
@@ -137,6 +139,9 @@ namespace TpacTool
 			OpenInExplorerCommand = new RelayCommand(OpenInExplorer, () => !string.IsNullOrEmpty(SelectedFilePath));
 			CopyPathCommand = new RelayCommand(CopyPath, () => !string.IsNullOrEmpty(SelectedFilePath));
 			SavePendingDeletionsCommand = new RelayCommand(SavePendingDeletions, () => PendingDeletionCount > 0);
+			ExportTpacsCommand = new RelayCommand(() =>
+				SimpleIoc.Default.GetInstance<MainViewModel>().SelectedItemsPanel.ExportAssetsToFolder(_selectedAssets, false),
+				() => SelectedAssetCount > 0);
 			ExportSelectedAssetsCommand = new RelayCommand(ExportSelectedAssets, () => SelectedAssetCount > 0);
 
 			MessengerInstance.Register<object>(this, RefreshEvent, _ => UpdateAssetTree());

@@ -46,6 +46,34 @@
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="6,0,6,6">
+                <TextBlock Text="{Binding ProgressText}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <Expander Header="Saved lists" Margin="0,0,0,6">
+                    <StackPanel>
+                        <ComboBox ItemsSource="{Binding SavedListNames}" IsEditable="True" Text="{Binding ListName, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,4"
+                                  ToolTip="Choose a saved list or enter a new name." />
+                        <TextBlock Text="name TYPE — separate items with new lines or commas" TextWrapping="Wrap" Margin="0,0,0,4"
+                                   ToolTip="MET model · MTL material · TEX texture · PHY physics · SKL skeleton · ANM animation · GEO geometry · MSH mesh data · MRH morph · PRT particle · SHD shader · PVF vector field. Type GUIDs are also accepted." />
+                        <TextBox Text="{Binding ListText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" AcceptsTab="True" Height="150"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />
+                        <WrapPanel Margin="0,4,0,0">
+                            <Button Content="Use current list" Command="{Binding UseCurrentListCommand}" Margin="0,0,4,4" Padding="6,3" />
+                            <Button Content="Import file" Command="{Binding ImportListFileCommand}" Margin="0,0,4,4" Padding="6,3" />
+                            <Button Content="Save list" Command="{Binding SaveListCommand}" Margin="0,0,4,4" Padding="6,3" />
+                            <Button Content="Delete list" Command="{Binding DeleteListCommand}" Margin="0,0,4,4" Padding="6,3" />
+                        </WrapPanel>
+                        <WrapPanel>
+                            <Button Content="Add to export list" Command="{Binding AddListCommand}" Margin="0,0,4,4" Padding="6,3" />
+                            <Button Content="Replace export list" Command="{Binding ReplaceListCommand}" Margin="0,0,4,4" Padding="6,3" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Expander>
+                <TextBox Text="{Binding ListStatus, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="100"
+                         VerticalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Margin="0,0,0,4" />
+                <TextBlock Text="Source folder (optional)" Margin="0,0,0,4" />
+                <TextBox Text="{Binding SourceFolder, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
+                         ToolTip="Folder under your module's AssetSources. Texture paths use its TextureSources subfolder. Leave blank to keep original paths." />
+                <CheckBox Content="Include texture sources" IsChecked="{Binding IncludeTextureSources}" Margin="0,0,0,6"
+                          ToolTip="Export source images and prepare texture editor data. Requires a source folder under AssetSources." />
                 <Button Content="Select Save Location" Command="{Binding SelectSaveLocationCommand}" Height="26" Margin="0,0,0,4" />
                 <Button Content="Export All with Dependencies" Command="{Binding ExportAllWithDependenciesCommand}" Height="26" Margin="0,0,0,4" />
                 <Button Content="Export as Single Tpac" Command="{Binding ExportAsSingleTpacCommand}" Height="26" Margin="0,0,0,4" />

@@ -93,6 +93,8 @@
                         </Expander>
                         <Expander Header="{x:Static loc:Resources.Model_PerMeshProperties_CM}" Margin="5,0,5,5" IsExpanded="False" BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}">
                             <StackPanel Margin="0,0,4,0">
+                                <TextBlock Text="{Binding Asset.ClothSetupStatus}" Margin="5" TextWrapping="Wrap"/>
+                                <TextBlock Text="Material values alone do not enable cloth simulation." Margin="5,0,5,5" TextWrapping="Wrap"/>
                                 <Grid>
                                     <Label Content="{x:Static loc:Resources.Model_PerMeshProperties_CM_Name}"/>
                                     <TextBox Text="{Binding SelectedMesh.ClothingMaterial.Name, Mode=OneWay}" IsReadOnly="True" Height="22" Margin="60,2,0,2" VerticalAlignment="Center"/>
@@ -155,7 +157,7 @@
                             -->
                             <Button VerticalAlignment="Top" Height="24" Margin="10,10,10,0" Content="{x:Static loc:Resources.Model_Export}" Command="{Binding ExportCommand, Mode=OneWay}" IsEnabled="{Binding CanExport, Mode=OneWay}"/>
                             <Button VerticalAlignment="Top" Height="24" Margin="10,35,10,0" Content="{x:Static loc:Resources.Skeleton_ExportSingleAsset}" Command="{Binding ExportSingleAssetCommand, Mode=OneWay}" Visibility="{Binding ShowExportButton, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}"/>
-                            <Button VerticalAlignment="Top" Height="24" Margin="10,60,10,0" Content="Export as Single File (With Dependencies)" Command="{Binding ExportSingleAssetWithDependenciesCommand, Mode=OneWay}" Visibility="{Binding ShowExportButton, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}"/>
+                            <Button VerticalAlignment="Top" Height="24" Margin="10,60,10,0" Content="Export with Dependencies" Command="{Binding ExportSingleAssetWithDependenciesCommand, Mode=OneWay}" Visibility="{Binding ShowExportButton, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}"/>
                         </Grid>
                         <GroupBox Header="{x:Static loc:Resources.Model_Export_Type}">
                             <StackPanel>

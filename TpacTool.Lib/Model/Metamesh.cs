@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using JetBrains.Annotations;
 
@@ -37,6 +38,24 @@ namespace TpacTool.Lib
 		 */
 
 		public Guid ClothMetamesh { set; get; }
+
+		public bool HasClothFlags => Meshes.Any(mesh => mesh.Flags.Contains("uses_cloth_simulation") ||
+			mesh.Flags.Contains("force_enable_cloth"));
+
+		public bool HasClothMapping => TypelessDataSegments.Any(segment => segment.TypeGuid == ClothMappingData.TYPE_GUID);
+
+		// ClothingMaterial values are serialized even on meshes with no simulation setup.
+		public string ClothSetupStatus => ClothMetamesh != Guid.Empty
+			? "Cloth mesh referenced"
+			: HasClothFlags || HasClothMapping ? "Cloth data present; no cloth mesh reference" : "No cloth setup recorded";
+
+		private byte[] _originalMetadata;
+
+		/// <summary>Preserve the loaded metadata, including unknown cloth fields, for TPAC export.</summary>
+		public AssetItem CreateExportCopy()
+		{
+			return new ExportAssetCopy(this, _originalMetadata ?? WriteMetadata());
+		}
 
 		public uint UnknownUint { set; get; } // 0 for all metameshes
 
@@ -91,6 +110,9 @@ namespace TpacTool.Lib
 
 		public override void ReadMetadata(BinaryReader stream, int totalSize)
 		{
+			var start = stream.BaseStream.Position;
+			_originalMetadata = stream.ReadBytes(totalSize);
+			stream.BaseStream.Position = start;
 			var version = stream.ReadUInt32();
 			Material = stream.ReadGuid();
 			UnknownFloat = stream.ReadSingle();
@@ -124,6 +146,9 @@ namespace TpacTool.Lib
 
 			UnknownBool1 = stream.ReadBoolean();
 			UnknownBool2 = stream.ReadBoolean();
+			// Later versions may append fields that the viewer does not interpret yet.
+			if (stream.BaseStream.Position < start + totalSize)
+				stream.BaseStream.Position = start + totalSize;
 		}
 
 		public override void WriteMetadata(BinaryWriter stream)

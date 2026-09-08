@@ -17,6 +17,10 @@ namespace TpacTool.Lib
 
 		public override void ReadData(BinaryReader stream, IDictionary<object, object> userdata, int totalSize)
 		{
+			// Retain the original segment for export after inspection loads its string pairs.
+			var start = stream.BaseStream.Position;
+			base.ReadData(stream, userdata, totalSize);
+			stream.BaseStream.Position = start;
 			int num = stream.ReadInt32();
 			UnknownStringPairs.Clear();
 			UnknownStringPairs.Capacity = num;

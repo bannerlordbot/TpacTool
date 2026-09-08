@@ -59,6 +59,7 @@
                                 <MenuItem Header="Mark Asset for Deletion" Command="{Binding MarkForDeletionCommand}" IsEnabled="{Binding CanMarkForDeletion}"/>
                                 <MenuItem Header="Unmark Deletion" Command="{Binding UnmarkDeletionCommand}" IsEnabled="{Binding CanUnmarkDeletion}"/>
                                 <MenuItem Header="Save Pending Deletions" Command="{Binding SavePendingDeletionsCommand}"/>
+								<MenuItem Header="Export TPAC" Command="{Binding ExportTpacsCommand}"/>
 								<MenuItem Header="Add Selected Items to Export List" Command="{Binding ExportSelectedAssetsCommand}"/>
                             </ContextMenu>
                         </Setter.Value>

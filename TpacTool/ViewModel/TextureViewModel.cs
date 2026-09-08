@@ -167,6 +167,7 @@ namespace TpacTool
 			if (Asset == null || !IsExportable)
 				return;
 			_saveFileDialog.FileName = Asset.Name;
+			_saveFileDialog.FilterIndex = System.IO.Path.GetExtension(Asset.Source).Equals(".dds", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
 			if (_saveFileDialog.ShowDialog().GetValueOrDefault(false))
 			{
 				var path = _saveFileDialog.FileName;
@@ -197,7 +198,7 @@ namespace TpacTool
 				if (_exportSaveFileDialog.ShowDialog() == true)
 				{
 					var filePath = _exportSaveFileDialog.FileName;
-					assetPackage.ExportSingleAsset(Asset, System.IO.Path.GetDirectoryName(filePath), System.IO.Path.GetFileNameWithoutExtension(filePath));
+					mainVm.SelectedItemsPanel.ExportAssetToFile(Asset, filePath);
 					MessengerInstance.Send<object>(null, AssetTreeViewModel.RefreshEvent);
 				}
 			}

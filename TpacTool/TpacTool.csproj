@@ -193,6 +193,7 @@
       <DependentUpon>SelectedItemsPage.xaml</DependentUpon>
     </Compile>
     <Compile Include="ViewModel\SelectedItemsViewModel.cs" />
+    <Compile Include="ViewModel\SelectedItemsViewModel.Lists.cs" />
     <Compile Include="Page\BlankPage.xaml.cs">
       <DependentUpon>BlankPage.xaml</DependentUpon>
     </Compile>

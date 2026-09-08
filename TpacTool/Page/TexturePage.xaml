@@ -74,7 +74,7 @@
                 </Expander>
                 <Expander Header="{x:Static loc:Resources.Texture_Export}" Margin="0" VerticalAlignment="Top" IsExpanded="True">
                     <StackPanel>
-                        <Button VerticalAlignment="Top" Height="24" Margin="10,10,10,0" Content="{x:Static loc:Resources.Texture_Export}" IsEnabled="{Binding IsExportable}" Command="{Binding ExportCommand, Mode=OneWay}"/>
+                        <Button VerticalAlignment="Top" Height="24" Margin="10,10,10,0" Content="Export Image (PNG / DDS)" IsEnabled="{Binding IsExportable}" Command="{Binding ExportCommand, Mode=OneWay}"/>
                         <Button VerticalAlignment="Top" Height="24" Margin="10,5,10,0" Content="{x:Static loc:Resources.Skeleton_ExportSingleAsset}" Command="{Binding ExportSingleAssetCommand, Mode=OneWay}" Visibility="{Binding ShowExportButton, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}"/>
                         <Label Content="{Binding SuggestedFormat, Mode=OneWay}" Margin="10,10,10,5"/>
                     </StackPanel>

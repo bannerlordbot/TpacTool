@@ -17,6 +17,8 @@ using GalaSoft.MvvmLight.CommandWpf;
 using Microsoft.Win32;
 using Ookii.Dialogs.Wpf;
 using TpacTool.Lib;
+using TpacTool.IO;
+using CommonServiceLocator;
 
 namespace TpacTool
 {
@@ -24,7 +26,7 @@ namespace TpacTool
 	/// Holds the export selection independently from the tree's current selection.
 	/// This lets users change tabs or make another selection without losing queued assets.
 	/// </summary>
-	public sealed class SelectedItemsViewModel : ViewModelBase
+	public sealed partial class SelectedItemsViewModel : ViewModelBase
 	{
 		private const int MaxReferenceDepth = 6;
 		private const int MaxReferencingElements = 1000;
@@ -36,6 +38,9 @@ namespace TpacTool
 		private string _assetPackagesFolder;
 		private string _progressText = string.Empty;
 		private bool _isBusy;
+		private readonly Dictionary<string, List<string>> _physicsReferences = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+		public string SourceFolder { get; set; } = string.Empty;
+		public bool IncludeTextureSources { get; set; }
 
 		public ObservableCollection<SelectedAssetEntry> Items { get; } = new ObservableCollection<SelectedAssetEntry>();
 
@@ -101,7 +106,7 @@ namespace TpacTool
 			GetXmlDefinitionsCommand = new RelayCommand(GetXmlDefinitions, CanExport);
 			RemoveSelectedItemsCommand = new RelayCommand<object>(RemoveSelectedItems);
 			ClearCommand = new RelayCommand(Clear, () => Items.Count > 0);
-
+			InitializeLists();
 		}
 
 		private bool CanExport()
@@ -156,6 +161,7 @@ namespace TpacTool
 				if (!_pinnedAssets.Any(pinned => SameAsset(pinned, asset)))
 					Items.Add(new SelectedAssetEntry(asset));
 			RaiseCommandState();
+			CacheSelection();
 		}
 
 		private static void AddUnique(ICollection<AssetItem> assets, AssetItem asset)
@@ -201,7 +207,9 @@ namespace TpacTool
 
 		public void Reset()
 		{
+			_cacheReady = false;
 			Clear();
+			_physicsReferences.Clear();
 			SaveLocation = null;
 			RaisePropertyChanged(nameof(SaveLocationDisplay));
 		}
@@ -219,98 +227,60 @@ namespace TpacTool
 
 		private void ExportAllWithDependencies()
 		{
+			ExportAssets(Items.Select(item => item.Asset), SaveLocation, true);
+		}
+
+		public void ExportAssetsToFolder(IEnumerable<AssetItem> roots, bool dependencies = true)
+		{
+			if (IsBusy || _folderDialog.ShowDialog() != true) return;
+			ExportAssets(roots, _folderDialog.SelectedPath, dependencies);
+		}
+
+		public void ExportAssetToFile(AssetItem asset, string path)
+		{
+			if (!IsBusy) ExportAssets(new[] { asset }, Path.GetDirectoryName(path), false, path);
+		}
+
+		private async void ExportAssets(IEnumerable<AssetItem> roots, string directory, bool dependencies,
+			string singlePackagePath = null)
+		{
 			try
 			{
-				var assets = CollectDependencies(Items.Select(item => item.Asset));
-				var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-				foreach (var asset in assets)
+				IsBusy = true;
+				var warnings = new List<string>();
+				var selected = roots.Where(asset => asset != null).Distinct().ToList();
+				var loaded = ServiceLocator.Current.GetInstance<MainViewModel>().AssetManager.LoadedAssets.ToList();
+				var physics = new Dictionary<string, List<string>>(_physicsReferences, StringComparer.OrdinalIgnoreCase);
+				var sourceFolder = SourceFolder;
+				var includeTextureSources = IncludeTextureSources;
+				var sourcesExported = false;
+				ProgressText = "Exporting assets and texture sources...";
+				var assets = await Task.Run(() =>
 				{
-					var name = MakeUniqueFileName(asset.Name + AssetPackage.GetTypeSuffix(asset.Type), usedNames);
-					SaveSingleAsset(asset, Path.Combine(SaveLocation, name + ".tpac"));
+					var collected = AssetExport.CollectDependencies(selected, loaded, physics, warnings, dependencies);
+					sourcesExported = AssetExport.Export(collected, directory, sourceFolder, warnings, singlePackagePath, includeTextureSources);
+					return collected;
+				});
+				var message = $"Exported {assets.Count} asset(s).\n\nSaved to:\n{directory}";
+				if (sourcesExported) message += "\n\n" + AssetExport.TextureImportInstructions;
+				if (warnings.Count > 0)
+				{
+					var warningPath = Path.Combine(directory, "ExportWarnings.txt");
+					File.WriteAllLines(warningPath, warnings.Distinct());
+					message += $"\n\nExport notes and warnings: {warningPath}";
 				}
-
-				MessengerInstance.Send($"Exported {assets.Count} asset(s) with dependencies", MainViewModel.StatusEvent);
-				MessageBox.Show($"Exported {assets.Count} asset(s) with dependencies.\n\nSaved to:\n{SaveLocation}",
-					"Export Complete", MessageBoxButton.OK, MessageBoxImage.Information);
+				MessengerInstance.Send($"Exported {assets.Count} asset(s)", MainViewModel.StatusEvent);
+				MessageBox.Show(message, "Export Complete", MessageBoxButton.OK,
+					warnings.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
 			}
-			catch (Exception ex)
-			{
-				ShowError("Export All with Dependencies", ex);
-			}
+			catch (Exception ex) { ShowError("Export", ex); }
+			finally { ProgressText = string.Empty; IsBusy = false; }
 		}
 
 		private void ExportAsSingleTpac()
 		{
-			try
-			{
-				var assets = Items.Select(item => item.Asset).Where(asset => asset != null).ToList();
-				var path = Path.Combine(SaveLocation, "selected_assets.tpac");
-				var package = new AssetPackage(Guid.NewGuid());
-				package.Items.AddRange(assets);
-				package.Save(path);
-				MessengerInstance.Send($"Exported {assets.Count} selected asset(s) to {Path.GetFileName(path)}", MainViewModel.StatusEvent);
-			}
-			catch (Exception ex)
-			{
-				ShowError("Export as Single Tpac", ex);
-			}
-		}
-
-		private static List<AssetItem> CollectDependencies(IEnumerable<AssetItem> roots)
-		{
-			var result = new List<AssetItem>();
-			var exported = new HashSet<Guid>();
-			var pending = new Queue<AssetItem>(roots.Where(asset => asset != null));
-			while (pending.Count > 0)
-			{
-				var asset = pending.Dequeue();
-				if (!exported.Add(asset.Guid))
-					continue;
-				result.Add(asset);
-
-				var model = asset as Metamesh;
-				if (model != null)
-				{
-					foreach (var mesh in model.Meshes)
-					{
-						QueueMaterial(mesh.Material, pending);
-						QueueMaterial(mesh.SecondMaterial, pending);
-					}
-				}
-
-				var material = asset as Material;
-				if (material != null)
-					foreach (var texture in material.Textures.Values)
-						if (texture.TryGetItem(out var textureItem))
-							pending.Enqueue(textureItem);
-			}
-			return result;
-		}
-
-		private static void QueueMaterial(AssetDependence<Material> dependence, Queue<AssetItem> pending)
-		{
-			if (!dependence.TryGetItem(out var material))
-				return;
-			pending.Enqueue(material);
-			foreach (var texture in material.Textures.Values)
-				if (texture.TryGetItem(out var textureItem))
-					pending.Enqueue(textureItem);
-		}
-
-		private static void SaveSingleAsset(AssetItem asset, string path)
-		{
-			var package = new AssetPackage(Guid.NewGuid());
-			package.Items.Add(asset);
-			package.Save(path);
-		}
-
-		private static string MakeUniqueFileName(string baseName, ISet<string> usedNames)
-		{
-			var candidate = baseName;
-			var index = 2;
-			while (!usedNames.Add(candidate))
-				candidate = baseName + "_" + index++;
-			return candidate;
+			ExportAssets(Items.Select(item => item.Asset), SaveLocation, false,
+				Path.Combine(SaveLocation, "selected_assets.tpac"));
 		}
 
 		private async void GetXmlDefinitions()
@@ -328,6 +298,10 @@ namespace TpacTool
 				var completion = await Task.Run(() => BuildXmlDefinitionReport(files, selectedNames, saveLocation,
 					(current, total) => Application.Current.Dispatcher.Invoke(
 						new Action(() => ProgressText = $"Items Scanned {current}/{total}"))));
+
+				foreach (var item in completion.Report.Items)
+					_physicsReferences[item.ItemName] = AssetExport.PhysicsNames(item.Elements.SelectMany(element =>
+						new[] { element.Element }.Concat(element.ReferencingElements.Select(reference => reference.Element)))).ToList();
 
 				if (completion.Warnings.Count > 0)
 					MessageBox.Show(string.Join("\n\n", completion.Warnings), "XML Scan Warnings",
@@ -396,7 +370,7 @@ namespace TpacTool
 			File.WriteAllText(outputPath, json, new UTF8Encoding(false));
 			var yamlPath = Path.Combine(saveLocation, "ItemDefinitions.yaml");
 			File.WriteAllText(yamlPath, FormatYaml(output), new UTF8Encoding(false));
-			return new XmlScanCompletion(outputPath, output.Items.Count, warnings);
+			return new XmlScanCompletion(outputPath, output.Items.Count, warnings, output);
 		}
 
 		private List<string> SelectXmlFiles()
@@ -716,7 +690,7 @@ namespace TpacTool
 		{
 			public AssetItem Asset { get; }
 			public string Name => Asset.Name;
-			public string Type => AssetPackage.GetTypeSuffix(Asset.Type).TrimStart('_').ToUpperInvariant();
+			public string Type => ExportListLibrary.TypeCode(Asset);
 
 			public SelectedAssetEntry(AssetItem asset) { Asset = asset; }
 		}
@@ -748,8 +722,11 @@ namespace TpacTool
 			public int ItemCount { get; }
 			public List<string> Warnings { get; }
 
-			public XmlScanCompletion(string outputPath, int itemCount, List<string> warnings)
+			public XmlDefinitionReport Report { get; }
+
+			public XmlScanCompletion(string outputPath, int itemCount, List<string> warnings, XmlDefinitionReport report)
 			{
+				Report = report;
 				OutputPath = outputPath;
 				ItemCount = itemCount;
 				Warnings = warnings;

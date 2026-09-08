@@ -54,11 +54,15 @@ namespace TpacTool.IO
 			if (format.IsBlockCompression())
 			{
 				var bytesPerBlock = format.GetBitsPerPixel() * 16 / 8;
-				pitch = Math.Max(1, ((width + 3) / 4)) * bytesPerBlock;
+				// DDS_HEADER stores the entire top mip size for block-compressed data,
+				// not the byte count of one row of blocks.
+				pitch = checked(Math.Max(1, ((width + 3) / 4)) * Math.Max(1, ((height + 3) / 4)) * bytesPerBlock);
+				dwFlags |= DDSD_LINEARSIZE;
 			}
 			else
 			{
 				pitch = (width * format.GetBitsPerPixel() + 7) / 8;
+				dwFlags |= DDSD_PITCH;
 			}
 
 			int mode = 0;

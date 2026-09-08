@@ -3,9 +3,10 @@
 # 注意：Blender 单个进程内场景操作是单线程的，并行靠多个进程。
 
 # ---- 可配置项 ----
-$Blender   = "D:\ProgramFiles\Blender Foundation\Blender 5.1\blender.exe"
-$Script    = "D:\Projects\Bannerlord\TpacTool\blender_batch_fbx_roundtrip.py"
-$ImportDir = "D:\用户文档\Desktop\Bannerlord\animations\human_skeleton"
+$Blender = (Get-Command blender -ErrorAction Stop).Source
+$Script = Join-Path $PSScriptRoot "blender_batch_fbx_roundtrip.py"
+$ImportDir = $env:TPAC_FBX_IMPORT_DIR
+if (-not $ImportDir -or -not $env:TPAC_FBX_EXPORT_DIR) { throw "Set TPAC_FBX_IMPORT_DIR and TPAC_FBX_EXPORT_DIR before running." }
 $Jobs      = 4          # 同时开的进程数（按 CPU 核数调，建议 2~8）
 # ------------------
 

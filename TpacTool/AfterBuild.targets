@@ -18,9 +18,9 @@
         <NativeAssimpLibX86 Include="$(OutputPath)\runtimes\win-x86\native\assimp.dll"/>
         <NativeAssimpLibX64 Include="$(OutputPath)\runtimes\win-x64\native\assimp.dll"/>
     </ItemGroup>  
-    <Message Text="Moving native Assimp libraries..." Importance="high" />
-    <Move SourceFiles="@(NativeAssimpLibX86)" DestinationFolder="$(OutputPath)\bin\win-x86\native\" />
-    <Move SourceFiles="@(NativeAssimpLibX64)" DestinationFolder="$(OutputPath)\bin\win-x64\native\" />
+    <Message Text="Copying native Assimp libraries to bin..." Importance="high" />
+    <Copy SourceFiles="@(NativeAssimpLibX86)" DestinationFolder="$(OutputPath)\bin\win-x86\native\" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(NativeAssimpLibX64)" DestinationFolder="$(OutputPath)\bin\win-x64\native\" SkipUnchangedFiles="true" />
   </Target>
   
   <Target Name="CleanMisc" AfterTargets="MoveAssimpNatives" Condition="'$(Configuration)' == 'Release'">

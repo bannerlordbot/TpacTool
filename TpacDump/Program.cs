@@ -10,8 +10,8 @@ class Program
     static int Main(string[] args)
     {
         // 用法: TpacDump <AssetPackages目录> [动画名过滤]
-        string dir = args.Length > 0 ? args[0]
-            : @"D:\ProgramFiles\Steam\steamapps\common\Mount & Blade II Bannerlord\Modules\Native\AssetPackages";
+        if (args.Length == 0) { Console.Error.WriteLine("Usage: TpacDump <package-directory> [animation-filter]"); return 1; }
+        string dir = args[0];
         string filter = args.Length > 1 ? args[1] : "anim_";
 
         var manager = new AssetManager();

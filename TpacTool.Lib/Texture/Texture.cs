@@ -60,6 +60,25 @@ namespace TpacTool.Lib
 		[CanBeNull]
 		private string _rawFormat;
 
+		private byte[] _originalMetadata;
+
+		public AssetItem CreateExportCopy(string source)
+		{
+			var metadata = _originalMetadata ?? WriteMetadata();
+			using (var input = new BinaryReader(new MemoryStream(metadata)))
+			using (var output = new MemoryStream())
+			using (var writer = new BinaryWriter(output))
+			{
+				// Version, billboard GUID and unknown uint precede the sized source string.
+				writer.Write(input.ReadBytes(24));
+				input.ReadSizedString();
+				writer.WriteSizedString(source ?? string.Empty);
+				writer.Write(input.ReadBytes((int)(input.BaseStream.Length - input.BaseStream.Position)));
+				writer.Flush();
+				return new ExportAssetCopy(this, output.ToArray());
+			}
+		}
+
 		public uint UnknownUint5 { set; get; } // always 0
 
 		/// <summary>
@@ -112,6 +131,8 @@ namespace TpacTool.Lib
         public override void ReadMetadata(BinaryReader stream, int totalSize)
         {
             var startPos = stream.BaseStream.Position;
+			_originalMetadata = stream.ReadBytes(totalSize);
+			stream.BaseStream.Position = startPos;
 
             var version = stream.ReadUInt32();
             BillboardMaterial = new AssetDependence<Material>(stream.ReadGuid());

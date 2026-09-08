@@ -44,7 +44,7 @@ namespace TpacTool
 			{
 				if (Asset == null)
 					return false;
-				return _selectedAssets.OfType<Metamesh>().Any();
+				return true;
 			}
 		}
 
@@ -440,7 +440,7 @@ namespace TpacTool
 				if (_exportSaveFileDialog.ShowDialog() == true)
 				{
 					var filePath = _exportSaveFileDialog.FileName;
-					assetPackage.ExportSingleAsset(Asset, System.IO.Path.GetDirectoryName(filePath), System.IO.Path.GetFileNameWithoutExtension(filePath));
+					mainVm.SelectedItemsPanel.ExportAssetToFile(Asset, filePath);
 					MessengerInstance.Send<object>(null, AssetTreeViewModel.RefreshEvent);
 				}
 			}
@@ -448,71 +448,9 @@ namespace TpacTool
 
 		private void ExportSingleAssetWithDependencies()
 		{
-			if (Asset == null)
-				return;
-
-			var roots = _selectedAssets.OfType<Metamesh>().Cast<AssetItem>().ToList();
-			if (roots.Count == 0)
-				roots.Add(Asset);
-
-			_exportSaveFileDialog.FileName = roots.Count == 1
-				? roots[0].Name + AssetPackage.GetTypeSuffix(roots[0].Type)
-				: "selected_models_with_dependencies.tpac";
-			if (_exportSaveFileDialog.ShowDialog() != true)
-				return;
-
-			var outputPath = _exportSaveFileDialog.FileName;
-			if (string.IsNullOrEmpty(System.IO.Path.GetDirectoryName(outputPath)))
-				return;
-
-			var assetsToExport = new List<AssetItem>();
-			var exportedGuids = new HashSet<Guid>();
-			var pending = new Queue<AssetItem>(roots);
-			while (pending.Count > 0)
-			{
-				var assetItem = pending.Dequeue();
-				AddUniqueAsset(assetItem, assetsToExport, exportedGuids);
-				var model = assetItem as Metamesh;
-				if (model == null)
-					continue;
-
-				foreach (var mesh in model.Meshes)
-				{
-					QueueMaterialDependencies(mesh.Material, pending, exportedGuids);
-					QueueMaterialDependencies(mesh.SecondMaterial, pending, exportedGuids);
-				}
-			}
-
-			if (!outputPath.EndsWith(".tpac", StringComparison.OrdinalIgnoreCase))
-				outputPath += ".tpac";
-			var exportPackage = new AssetPackage(Guid.NewGuid());
-			exportPackage.Items.AddRange(assetsToExport);
-			exportPackage.Save(outputPath);
-
-			MessengerInstance.Send<object>(null, AssetTreeViewModel.RefreshEvent);
-		}
-
-		private static void QueueMaterialDependencies(AssetDependence<Material> materialDep, Queue<AssetItem> pending,
-			ISet<Guid> exportedGuids)
-		{
-			if (!materialDep.TryGetItem(out var material))
-				return;
-
-			pending.Enqueue(material);
-			foreach (var textureDep in material.Textures.Values)
-				if (textureDep.TryGetItem(out var texture))
-					pending.Enqueue(texture);
-		}
-
-		private static void AddUniqueAsset(AssetItem assetItem, ICollection<AssetItem> assets, ISet<Guid> exportedGuids)
-		{
-			if (assetItem == null)
-				return;
-
-			if (exportedGuids.Add(assetItem.Guid))
-			{
-				assets.Add(assetItem);
-			}
+			if (Asset == null) return;
+			ServiceLocator.Current.GetInstance<MainViewModel>().SelectedItemsPanel
+				.ExportAssetsToFolder(new AssetItem[] { Asset });
 		}
 
 		private enum MaterialExportSetting

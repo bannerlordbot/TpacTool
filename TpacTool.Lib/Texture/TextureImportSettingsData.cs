@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -19,8 +19,12 @@ namespace TpacTool.Lib
 
 		public override void ReadData(BinaryReader stream, IDictionary<object, object> userdata, int totalSize)
 		{
+			// Preserve opaque fields for export after this segment has been loaded.
+			var start = stream.BaseStream.Position;
+			base.ReadData(stream, userdata, totalSize);
+			stream.BaseStream.Position = start;
 			UnknownString = stream.ReadSizedString();
-			UnknownBytes = stream.ReadBytes(totalSize - 4);
+			UnknownBytes = stream.ReadBytes(totalSize - (int)(stream.BaseStream.Position - start));
 		}
 	}
 }
