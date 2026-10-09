@@ -82,7 +82,7 @@ static class ClothRegression
         check(Bytes(w => opaqueData.WriteData(w, new Dictionary<object, object>())).SequenceEqual(mappingBytes), "Opaque cloth mapping bytes retained");
         check(Bytes(w => saved.EditmodeMisc.Data.WriteData(w, new Dictionary<object, object>())).SequenceEqual(miscBytes),
             "Loaded editor string pairs retained");
-        var exportedTexture = (Texture)new AssetPackage(Path.Combine(directory, "cloth_texture_tex.tpac")).Items.Single();
+        var exportedTexture = (Texture)new AssetPackage(Path.Combine(directory, AssetExport.TextureImportDirectory, "cloth_texture_tex.tpac")).Items.Single();
         check(exportedTexture.Source == texture.Source, "Cooked cloth texture source preserved without editor data");
         check(texture.Source == "$BASE/original/cloth.png", "Original cloth texture source untouched");
         var combinedPath = Path.Combine(directory, "cloth_combined.tpac");

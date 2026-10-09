@@ -39,7 +39,16 @@ namespace TpacTool
 		private string _progressText = string.Empty;
 		private bool _isBusy;
 		private readonly Dictionary<string, List<string>> _physicsReferences = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-		public string SourceFolder { get; set; } = string.Empty;
+		public string SourceFolder
+        {
+            get => Properties.Settings.Default.ExportSourceFolder;
+            set
+            {
+                if (Properties.Settings.Default.ExportSourceFolder == value) return;
+                Properties.Settings.Default.ExportSourceFolder = value ?? string.Empty;
+                RaisePropertyChanged(nameof(SourceFolder));
+            }
+        }
 		public bool IncludeTextureSources { get; set; }
 
 		public ObservableCollection<SelectedAssetEntry> Items { get; } = new ObservableCollection<SelectedAssetEntry>();
@@ -252,6 +261,7 @@ namespace TpacTool
 				var loaded = ServiceLocator.Current.GetInstance<MainViewModel>().AssetManager.LoadedAssets.ToList();
 				var physics = new Dictionary<string, List<string>>(_physicsReferences, StringComparer.OrdinalIgnoreCase);
 				var sourceFolder = SourceFolder;
+				Properties.Settings.Default.Save();
 				var includeTextureSources = IncludeTextureSources;
 				var sourcesExported = false;
 				ProgressText = "Exporting assets and texture sources...";

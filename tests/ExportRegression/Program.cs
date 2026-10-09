@@ -51,8 +51,8 @@ class Program
         refs[model.Name].Add("bo_missing");AssetExport.CollectDependencies(new[]{model},loaded,refs,warnings);
         Check(warnings.Any(w=>w.Contains("bo_missing")),"Missing physics warning");warnings.Clear();
         AssetExport.Export(assets,dir,"$BASE/Modules/Test/AssetSources",warnings, includeTextureSources: true);
-        Check(warnings.Count==0,"Export warnings");Check(Directory.GetFiles(dir,"*.tpac").Length==5,"Separate TPACs");
-        var back=LoadTexture(Path.Combine(dir,"shield_d_tex.tpac"));
+        Check(warnings.Count==0,"Export warnings");Check(Directory.GetFiles(dir,"*.tpac").Length==4 && Directory.GetFiles(Path.Combine(dir, AssetExport.TextureImportDirectory), "*.tpac").Length==1,"Separate TPACs");
+        var back=LoadTexture(Path.Combine(dir, AssetExport.TextureImportDirectory, "shield_d_tex.tpac"));
         Check(back.Source=="$BASE/Modules/Test/AssetSources/TextureSources/shield.png","Source remap");Check(t.Source=="$BASE/old/shield.png","Original unchanged");
         Check(File.ReadAllBytes(Path.Combine(dir,"TextureSources","shield.png")).Take(8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}),"PNG signature");
         Check(back.TexturePixels.Data.PrimaryRawImage.SequenceEqual(t.TexturePixels.Data.PrimaryRawImage),"Pixel roundtrip");
@@ -61,7 +61,7 @@ class Program
             cooked.TypelessDataSegments.RemoveAll(s=>s.TypeGuid==absent);
             var cookedWarnings=new List<string>();
             AssetExport.Export(new AssetItem[]{cooked},dir,"$BASE/Modules/Test/AssetSources",cookedWarnings, includeTextureSources: true);
-            Check(LoadTexture(Path.Combine(dir,"cooked_tex.tpac")).Source==cooked.Source,"Incomplete editor data prevents source remap: "+absent);
+            Check(LoadTexture(Path.Combine(dir, AssetExport.TextureImportDirectory, "cooked_tex.tpac")).Source==cooked.Source,"Incomplete editor data prevents source remap: "+absent);
             Check(cookedWarnings.Count==1&&cookedWarnings[0].Contains("source path kept"),"Unsafe remap warning");
             Check(File.Exists(Path.Combine(dir,"TextureSources","cooked.png")),"Cooked source still exported separately");
             var combinedCooked=Path.Combine(dir,"cooked_combined.tpac");
@@ -78,16 +78,16 @@ class Program
         Check(remapped.Skip(remapped.Length-39).SequenceEqual(metadata.Skip(metadata.Length-39)),"Remap preserves unknown tail");
         var array=Tex("array","$BASE/old/array.png",2);AssetExport.Export(new AssetItem[]{array},dir,"$BASE/Modules/Test/AssetSources",warnings, includeTextureSources: true);
         Check(File.ReadAllBytes(Path.Combine(dir,"TextureSources","array.dds")).Take(4).SequenceEqual(new byte[]{68,68,83,32}),"Array DDS signature");
-        Check(LoadTexture(Path.Combine(dir,"array_tex.tpac")).Source.EndsWith("array.dds"),"DDS fallback remap");
+        Check(LoadTexture(Path.Combine(dir, AssetExport.TextureImportDirectory, "array_tex.tpac")).Source.EndsWith("array.dds"),"DDS fallback remap");
         var missing=Tex("missing","$BASE/old.png");missing.TexturePixels=null;missing.TypelessDataSegments.Clear();
         AssetExport.Export(new AssetItem[]{missing},dir,"$BASE/Modules/Test/AssetSources",warnings, includeTextureSources: true);
-        Check(LoadTexture(Path.Combine(dir,"missing_tex.tpac")).Source==missing.Source,"No remap without pixels");
+        Check(LoadTexture(Path.Combine(dir, AssetExport.TextureImportDirectory, "missing_tex.tpac")).Source==missing.Source,"No remap without pixels");
         var dds=Tex("dds","$BASE/original/same.dds");var duplicate=Tex("dds2","$BASE/different/same.dds");
         AssetExport.Export(new AssetItem[]{dds,duplicate},dir,"$BASE/Modules/Test/AssetSources",warnings,Path.Combine(dir,"combined.tpac"), includeTextureSources: true);
         Check(new AssetPackage(Path.Combine(dir,"combined.tpac")).Items.OfType<Texture>().Select(x=>x.Source).Distinct().Count()==2,"Source name collision");
         Check(File.Exists(Path.Combine(dir,"TextureSources","same.dds"))&&File.Exists(Path.Combine(dir,"TextureSources","same_2.dds")),"DDS filenames");
         AssetExport.Export(new AssetItem[]{dds},dir,"$BASE/Modules/Test/AssetSources",warnings, includeTextureSources: true);
-        Check(LoadTexture(Path.Combine(dir,"dds_tex.tpac")).Source=="$BASE/Modules/Test/AssetSources/TextureSources/same.dds","Game-relative path");
+        Check(LoadTexture(Path.Combine(dir, AssetExport.TextureImportDirectory, "dds_tex.tpac")).Source=="$BASE/Modules/Test/AssetSources/TextureSources/same.dds","Game-relative path");
         bool invalid=false;
         try {AssetExport.Export(new AssetItem[]{dds},dir,"Z:relative",warnings, includeTextureSources: true);}catch(ArgumentException){invalid=true;}
         Check(invalid,"Reject drive-relative remap");
@@ -95,7 +95,7 @@ class Program
         var bad=Tex("bad","$BASE/old/shield.png");bad.Format=TextureFormat.UNKNOWN;
         AssetExport.Export(new AssetItem[]{bad},dir,"$BASE/Modules/Test/AssetSources",warnings, includeTextureSources: true);
         Check(File.ReadAllBytes(Path.Combine(dir,"TextureSources","shield.png")).SequenceEqual(originalPng),"Failed image keeps existing source intact");
-        Check(LoadTexture(Path.Combine(dir,"bad_tex.tpac")).Source==bad.Source,"Failed image keeps metadata source");
+        Check(LoadTexture(Path.Combine(dir, AssetExport.TextureImportDirectory, "bad_tex.tpac")).Source==bad.Source,"Failed image keeps metadata source");
         var geometry=new Geometry{Name="geometry",Guid=Guid.NewGuid(),ResourceFile="$BASE/old/model.fbx"};
         AssetExport.Export(new AssetItem[]{geometry},dir,"$BASE/Modules/Test/AssetSources",warnings, includeTextureSources: true);
         Check(((Geometry)new AssetPackage(Path.Combine(dir,"geometry_geo.tpac")).Items.Single()).ResourceFile=="$BASE/Modules/Test/AssetSources/model.fbx","Geometry source remap");

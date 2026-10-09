@@ -39,7 +39,7 @@ namespace TpacTool.IO
 				{
 					var geometry = geometries[body.SourceGeometry].FirstOrDefault();
 					if (geometry != null) pending.Enqueue(geometry);
-					// Missing editor records are reconstructed after collecting the shapes.
+					// Supply an editor record after collection without changing the physics metadata.
 				}
 				if (asset is Metamesh model)
 				{
@@ -84,7 +84,9 @@ namespace TpacTool.IO
             {
                 if (!sources.Add(group.Key)) continue;
                 // Cooked bodies keep this reference even when the editor source record was stripped.
-                // An empty path avoids pretending that the original FBX was recovered.
+                // The Body Inspector dereferences this record even for cooked shapes.
+                // Never clear the physics source GUID: an empty reference still leaves no record.
+                // An empty path is intentional; no FBX or artist import settings were recovered.
                 var source = new Geometry { Guid = group.Key, Name = "recovered_source_" + group.Key.ToString("N") };
                 foreach (var shape in group.GroupBy(shape => shape.Guid).Select(shapes => shapes.First()))
                     source.AssetsUsingThis.Add(Tuple.Create(shape.Type, shape.Guid));
@@ -94,12 +96,14 @@ namespace TpacTool.IO
             return result;
         }
 
+        public const string TextureImportDirectory = "TEXTURES - IMPORT FIRST";
+
         public const string TextureImportInstructions =
             "Import textures first to avoid Modding Kit startup crashes.\n\n" +
             "1. Copy TextureSources to the source folder under your module's AssetSources.\n" +
-            "2. Import only the texture TPACs into Assets. Open the Modding Kit and let textures compile.\n" +
+            "2. Import the TPACs from TEXTURES - IMPORT FIRST into Assets. Open the Modding Kit and let textures compile.\n" +
             "3. Close the Modding Kit, import the remaining TPACs, then reopen it.\n" +
-            "For a combined export, use TextureImport/textures.tpac for step 2, then replace it with the combined TPAC in step 3.\n" +
+            "For a combined export, use TEXTURES - IMPORT FIRST/textures.tpac for step 2, then replace it with the combined TPAC in step 3.\n" +
             "Keep sources at their recorded paths, or set Source folder before exporting.\n";
 
 		private static void Queue<T>(AssetDependence<T> dependency, Queue<AssetItem> pending,
@@ -180,7 +184,9 @@ namespace TpacTool.IO
 					var name = UniqueName(SafeName(asset.Name) + AssetPackage.GetTypeSuffix(asset.Type), packageNames);
 					var package = new AssetPackage(Guid.NewGuid());
 					package.Items.Add(copy);
-					package.Save(Path.Combine(directory, name + ".tpac"));
+					var packageDirectory = includeTextureSources && asset is Texture
+						? Path.Combine(directory, TextureImportDirectory) : directory;
+					package.Save(Path.Combine(packageDirectory, name + ".tpac"));
 				}
 			}
 			if (singlePackagePath != null) combined.Save(singlePackagePath);
@@ -188,7 +194,7 @@ namespace TpacTool.IO
             {
                 if (singlePackagePath != null)
                 {
-                    var textureDirectory = Path.Combine(directory, "TextureImport");
+                    var textureDirectory = Path.Combine(directory, TextureImportDirectory);
                     Directory.CreateDirectory(textureDirectory);
                     textures.Save(Path.Combine(textureDirectory, "textures.tpac"));
                 }

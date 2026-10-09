@@ -36,6 +36,9 @@ static class EditorDependencyRegression
         check(result.Count == 2 && recovered.Guid == source.Guid && recovered.ResourceFile == "" &&
             recovered.AssetsUsingThis.Single().Item2 == shape.Guid, "Missing physics source is reconstructed without inventing an FBX path");
         check(warnings.Count == 1, "Reconstruction is disclosed");
+        var secondPass = AssetExport.CollectDependencies(result, result, null, warnings);
+        check(secondPass.OfType<Geometry>().Count() == 1 && warnings.Count == 1,
+            "Collecting an already repaired selection does not duplicate the source or warning");
         var output = Path.Combine(Path.GetTempPath(), "PhysicsExport-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -46,6 +49,12 @@ static class EditorDependencyRegression
             var shared = records.OfType<Geometry>().Single();
             check(shared.Guid == source.Guid && shared.AssetsUsingThis.Count == 2, "Shared physics source is exported once with both shapes");
             check(records.OfType<PhysicsShape>().All(body => body.WriteMetadata().SequenceEqual(metadata)), "Physics repair preserves cooked metadata");
+            var recoveredCombined = Path.Combine(output, "recovered_combined.tpac");
+            AssetExport.Export(new AssetItem[] { shape, companion }, output, "", new List<string>(), recoveredCombined);
+            var combinedRecords = new AssetPackage(recoveredCombined).Items;
+            check(combinedRecords.OfType<Geometry>().Single().AssetsUsingThis.Count == 2 &&
+                combinedRecords.OfType<PhysicsShape>().All(body => body.SourceGeometry == source.Guid && body.WriteMetadata().SequenceEqual(metadata)),
+                "Combined physics export supplies the shared editor record without clearing source GUIDs");
             var combined = Path.Combine(output, "combined.tpac");
             AssetExport.Export(new AssetItem[] { shape, source }, output, "", new List<string>(), combined);
             check(new AssetPackage(combined).Items.OfType<Geometry>().Single().Name == source.Name, "Existing source record is preserved in combined exports");

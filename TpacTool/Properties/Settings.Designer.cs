@@ -17,6 +17,13 @@ namespace TpacTool.Properties {
         
         private static Settings defaultInstance = ((Settings)(global::System.Configuration.ApplicationSettingsBase.Synchronized(new Settings())));
         
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("$BASE/Modules/")]
+        public string ExportSourceFolder {
+            get { return (string)this["ExportSourceFolder"]; }
+            set { this["ExportSourceFolder"] = value; }
+        }
+
         public static Settings Default {
             get {
                 return defaultInstance;

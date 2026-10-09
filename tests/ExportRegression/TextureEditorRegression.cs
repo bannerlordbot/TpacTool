@@ -27,7 +27,7 @@ static class TextureEditorRegression
         var destination = "$BASE/Modules/Test/AssetSources/Textures";
         check(AssetExport.Export(new AssetItem[] { texture }, directory, destination, warnings, includeTextureSources: true),
             "Successful source export requests import guidance");
-        var saved = (Texture)new AssetPackage(Path.Combine(directory, "cooked_normal_tex.tpac"), true, true).Items.Single();
+        var saved = (Texture)new AssetPackage(Path.Combine(directory, AssetExport.TextureImportDirectory, "cooked_normal_tex.tpac"), true, true).Items.Single();
         check(saved.Guid == texture.Guid && saved.Source == destination + "/TextureSources/normal.dds", "Rebuilt texture retains identity and remaps DDS");
         check(saved.TexturePixels.Data.PrimaryRawImage.SequenceEqual(pixels), "Rebuild preserves compressed pixels");
         var settings = saved.TypelessDataSegments.OfType<ExternalLoader<TextureImportSettingsData>>().Single();
@@ -48,7 +48,7 @@ static class TextureEditorRegression
         var combined = Path.Combine(directory, "combined.tpac");
         AssetExport.Export(new AssetItem[] { texture }, directory, destination, warnings, combined, true);
         check(((Texture)new AssetPackage(combined).Items.Single()).Source.EndsWith("normal.dds"), "Combined rebuild");
-        var firstStage = new AssetPackage(Path.Combine(directory, "TextureImport", "textures.tpac"));
+        var firstStage = new AssetPackage(Path.Combine(directory, AssetExport.TextureImportDirectory, "textures.tpac"));
         check(firstStage.Items.Count == 1 && firstStage.Items[0] is Texture && firstStage.Items[0].Guid == texture.Guid,
             "Combined exports supply a texture-only compilation package with the same identity");
         check(!File.Exists(Path.Combine(directory, "ImportInstructions.txt")), "Import guidance is not written to a file");
@@ -58,7 +58,7 @@ static class TextureEditorRegression
         texture.TexturePixels.Data.RawImage = new[] { new[] { pixels }, new[] { pixels } };
         texture.TexturePixels.UserData[TexturePixelData.KEY_ARRAY] = 2;
         AssetExport.Export(new AssetItem[] { texture }, directory, destination, warnings, includeTextureSources: true);
-        check(((Texture)new AssetPackage(Path.Combine(directory, "cooked_normal_tex.tpac")).Items.Single()).Source == texture.Source,
+        check(((Texture)new AssetPackage(Path.Combine(directory, AssetExport.TextureImportDirectory, "cooked_normal_tex.tpac")).Items.Single()).Source == texture.Source,
             "Unsupported arrays retain safe fallback");
     }
 }
